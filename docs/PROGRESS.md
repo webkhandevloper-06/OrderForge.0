@@ -18,3 +18,8 @@
 - Added and tested the local permanent-provisioning command on an isolated MariaDB server. It generates private configuration and a DML-only runtime account. The running XAMPP MariaDB instance still requires the user's administrator credential prompt. Its login and dashboard remain blocked until that setup completes.
 - The fresh isolated seed, schema upgrade, acceptance scenario, PHP lint, browser JavaScript parsing and browser checks passed. The chair order reserved 30, planned and produced 70, dispatched 100, and invoiced INR 120,000. The original 20 chairs remained reserved.
 - Chromium passed desktop and mobile checks, reduced motion, manual static mode, WebGL fallback, same-origin assets, XML styles and printing to PDF. The hardware probe measured 60 fps on AMD Radeon RX Vega 11 during the scroll sample. Software rendering measured 6 fps.
+
+## Workspace theme and UI polish
+
+- Added a dark-default Light/Dark switch to the workspace and sign-in navigation. The choice is stored in localStorage. Refined forms, tables, inventory badges, chart labels, dashboard cards and confirmations. Dashboard INR display uses Indian digit grouping while invoice and stored amounts retain their existing precision.
+- The isolated database regression passed. Chromium verified theme persistence, both themes on all eleven workspace pages, mobile login and navigation, product controls, confirmation cancellation and submission, dashboard chart labels, styled XML and invoice PDF output without console errors.

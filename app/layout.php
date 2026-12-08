@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= e(ucwords(str_replace('-',' ',$page))) ?> | OrderForge</title>
+<script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/workspace.css">
 <style media="print">.sidebar,.topbar,.no-print,.toast{display:none!important}.workspace{margin:0!important}.panel{box-shadow:none!important;border:0!important}</style>
@@ -31,8 +32,13 @@
 <div class="workspace">
 <header class="topbar"><button type="button" class="secondary menu-toggle" aria-expanded="false" aria-controls="navigation">Menu</button>
 <button type="button" class="secondary desktop-menu" aria-expanded="true" aria-controls="navigation">Collapse sidebar</button>
-<span>OrderForge workspace</span><time id="clock"></time></header>
+<span class="workspace-label">OrderForge workspace</span><time id="clock"></time>
+<?php else: ?>
+<header class="topbar guest-topbar"><a href="/" class="workspace-label">OrderForge</a>
 <?php endif ?>
+<button type="button" class="secondary theme-toggle" data-theme-toggle role="switch" aria-checked="true" aria-label="Dark mode" hidden>
+    <span aria-hidden="true" class="theme-icon"></span><span data-theme-label>Dark</span>
+</button></header>
 <main class="<?= $user ? 'content' : 'guest-content' ?>">
 <?php if ($error): ?>
 <section class="panel error-panel"><h1><?= http_response_code() === 503 ? 'Connect OrderForge' : 'Unable to continue' ?></h1>
@@ -47,5 +53,13 @@
 <?= $section ?>
 </main>
 <?php if ($user): ?></div><?php endif ?>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title">Confirm action</h2>
+    <p id="confirm-message"></p>
+    <form method="dialog" class="actions">
+        <button class="secondary" value="cancel" autofocus>Keep unchanged</button>
+        <button value="confirm">Continue</button>
+    </form>
+</dialog>
 </body>
 </html>

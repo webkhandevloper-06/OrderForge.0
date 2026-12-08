@@ -10,6 +10,20 @@ function badge(string $status): string
     return '<span class="badge '.e($status).'">'.e(ucwords(str_replace('_',' ',$status))).'</span>';
 }
 
+function display_inr(int $cents): string
+{
+    [$rupees,$fraction] = explode('.',decimal($cents));
+    $grouped = preg_replace('/\B(?=(?:\d{2})*\d{3}$)/',',',$rupees);
+    return "\u{20B9}".$grouped.($fraction === '00' ? '' : '.'.$fraction);
+}
+
+function stock_indicator(array $product): string
+{
+    $available = $product['physical'] - $product['reserved'];
+    $status = $available === 0 ? 'out-of-stock' : ($available <= $product['reorder_level'] ? 'low-stock' : 'in-stock');
+    return '<span class="stock-value">'.e($available.' '.$product['stock_unit']).'</span> '.badge($status);
+}
+
 function options(array $rows, string $name = 'name', mixed $selected = null): void
 {
     ?><option value="">Select...</option><?php
@@ -44,7 +58,7 @@ if ($page === 'login'): ?>
         $overview = $reports->overview();
         $stats = $overview['totals'];
         $metrics = [
-            'Invoiced sales' => ['INR '.decimal((int) $stats['sales']),'All issued invoices','reports'],
+            'Invoiced sales' => [display_inr((int) $stats['sales']),'All issued invoices','reports'],
             'Pending orders' => [$stats['pending'],'In production or ready','orders'],
             'Required production' => [$stats['production'],'Units still to manufacture','production'],
             'Ready for dispatch' => [$stats['ready'],'Fully reserved orders','orders'],
@@ -59,7 +73,7 @@ if ($page === 'login'): ?>
     endif; ?>
     <section class="panel"><h2>Monthly sales</h2><p class="muted">Last six months, based on issued invoices.</p>
     <div class="chart-wrapper"><div class="chart" aria-label="Revenue by month"><?php foreach ($sales['month'] as $index=>$month): $revenue=$sales['revenue'][$index]; ?>
-        <div class="bar-column"><span>INR <?= e(decimal($revenue)) ?></span><div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$max*100,2)) ?>%"></div></div><strong><?= e($month) ?></strong></div>
+        <div class="bar-column"><span><?= e(display_inr($revenue)) ?></span><div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$max*100,2)) ?>%"></div></div><strong><?= e($month) ?></strong></div>
     <?php endforeach ?></div></div>
     <?php if ($page === 'reports'): table(['Month','Invoices','Revenue (INR)'],array_map(fn ($month,$count,$revenue)=>[e($month),e($count),e(decimal($revenue))],$sales['month'],$sales['count'],$sales['revenue'])); endif ?>
     </section>
@@ -106,10 +120,10 @@ if ($page === 'login'): ?>
         default=>'Maintain the customer address book.'
     },$page === 'products' ? [[url('catalogue-xml'),'Catalogue XML']] : []);
     if ($canEdit): ?>
-    <section class="panel"><h2><?= $id ? 'Edit record' : 'Add record' ?></h2>
-    <form method="post" class="form-grid" action="<?= url($page) ?>"><?= csrf() ?><input type="hidden" name="table" value="<?= e($page) ?>"><input type="hidden" name="id" value="<?= e($id) ?>">
+    <section class="panel entry-panel"><h2><?= $page === 'products' ? ($id ? 'Edit product' : 'Add product') : ($id ? 'Edit record' : 'Add record') ?></h2>
+    <form method="post" class="form-grid entry-grid" action="<?= url($page) ?>"><?= csrf() ?><input type="hidden" name="table" value="<?= e($page) ?>"><input type="hidden" name="id" value="<?= e($id) ?>">
     <?php foreach ($fields as $key=>$label): $value=$record[$key] ?? ''; ?>
-    <label><?= e($label) ?>
+    <label <?= $key === 'description' ? 'class="description-field"' : '' ?>><?= e($label) ?>
         <?php if ($key === 'category_id'): ?><select name="<?= e($key) ?>" required><?php options($db->rows('SELECT * FROM categories ORDER BY name'),'name',$value); ?></select>
         <?php elseif ($key === 'reorder_level'): ?><input required name="reorder_level" type="number" min="0" max="1000000" value="<?= e($record[$key] ?? 5) ?>">
         <?php else: ?><input <?= $key === 'description' ? '' : 'required' ?> name="<?= e($key) ?>" value="<?= e($key === 'price_cents' && $id ? decimal((int) $value) : ($key === 'stock_unit' && !$id ? 'piece' : $value)) ?>"
@@ -122,14 +136,17 @@ if ($page === 'login'): ?>
     <?php endforeach ?><div class="form-actions"><button name="action" value="save">Save record</button><?php if ($id): ?><a class="button secondary" href="<?= url($page) ?>">Cancel edit</a><?php endif ?></div>
     </form></section>
     <?php endif ?>
-    <section class="panel" data-filter><div class="panel-heading"><h2><?= e(ucfirst($page)) ?> list</h2>
+    <section class="panel listing-panel" data-filter><div class="panel-heading"><h2><?= e(ucfirst($page)) ?> list</h2>
     <form class="inline-form" method="get" action="/"><input type="hidden" name="page" value="<?= e($page) ?>">
     <label class="search">Search<input type="search" name="q" value="<?= e($query) ?>" maxlength="100" data-search></label>
     <button class="secondary">Search</button><?php if ($query !== ''): ?><a href="<?= url($page) ?>">Clear</a><?php endif ?></form></div>
-    <?php table([...array_values($fields),...($canEdit ? ['Actions'] : [])],array_map(function ($row) use ($fields,$canEdit,$page,$isAdmin) {
+    <?php table([...array_values($fields),...($page === 'products' ? ['Availability'] : []),...($canEdit ? ['Actions'] : [])],array_map(function ($row) use ($fields,$canEdit,$page,$isAdmin) {
         $cells = [];
         foreach ($fields as $key=>$label) {
             $cells[] = e(match ($key) {'category_id'=>$row['category_name'],'price_cents'=>decimal((int) $row[$key]),default=>$row[$key]});
+        }
+        if ($page === 'products') {
+            $cells[] = stock_indicator($row);
         }
         if ($canEdit) {
             $cells[] = '<div class="row-actions"><a href="'.url($page,['edit'=>$row['id']]).'">Edit</a>'.
@@ -157,7 +174,7 @@ if ($page === 'login'): ?>
     <label>Quantity change<input name="delta" type="number" required min="-1000000" max="1000000"></label>
     <div class="form-actions"><button name="action" value="stock">Apply adjustment</button></div></form></section><?php endif ?>
     <section class="panel" data-filter><div class="panel-heading"><h2>Stock levels</h2><label class="search">Search products<input type="search" data-search></label></div>
-    <?php table(['SKU','Product','Physical','Reserved','Available'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['physical']),e($row['reserved']),e($row['physical']-$row['reserved'])],$products)); ?></section>
+    <?php table(['SKU','Product','Physical','Reserved','Available'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['physical']),e($row['reserved']),stock_indicator($row)],$products)); ?></section>
     <section class="panel"><h2>Recent stock movements</h2>
     <?php table(['When','Product','Reason','Physical change','Reserved change'],array_map(fn ($row)=>[e($row['created_at']),e($row['name']),e($row['reason']),e($row['physical_delta']),e($row['reserved_delta'])],
         $db->rows('SELECT s.*,p.name FROM stock_movements s JOIN products p ON p.id=s.product_id ORDER BY s.id DESC LIMIT 50'))); ?></section>

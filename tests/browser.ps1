@@ -96,7 +96,7 @@ try {
     }
     Assert-Browser (Evaluate 'document.querySelector("h1").textContent === "From Order to Production." && document.querySelectorAll(".beat").length === 4') 'desktop landing and four beats'
     Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth') 'desktop landing fits viewport'
-    foreach ($script in @('landing.js','app.js')) {
+    foreach ($script in @('landing.js','app.js','theme.js')) {
         $jsonPath = ConvertTo-Json "/assets/$script" -Compress
         $source = Evaluate "fetch($jsonPath).then(response=>response.text())"
         $parsed = Send-Cdp 'Runtime.compileScript' @{expression=$source;sourceURL=$script;persistScript=$false}
@@ -133,16 +133,40 @@ try {
     Evaluate 'document.querySelector(".cta-primary").click(); true' | Out-Null
     Wait-For 'location.search === "?page=login" && document.querySelector(".login-form")'
     Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= innerWidth') 'login CTA and mobile layout'
+    Assert-Browser (Evaluate 'document.documentElement.dataset.theme === "dark" && document.querySelector("[data-theme-toggle]").ariaChecked === "true"') 'login defaults to dark'
+    Evaluate 'document.querySelector("[data-theme-toggle]").click();true' | Out-Null
+    Navigate '/?page=login'
+    Assert-Browser (Evaluate 'document.documentElement.dataset.theme === "light" && document.querySelector("[data-theme-toggle]").ariaChecked === "false"') 'login light theme persists on reload'
     $password = ConvertTo-Json $env:ORDERFORGE_TEST_PASSWORD -Compress
     Evaluate "document.querySelector('[name=username]').value='test_admin';document.querySelector('[name=password]').value=$password;document.querySelector('.login-form button').click();true" | Out-Null
     Wait-For 'location.search === "?page=dashboard" && document.querySelector(".metrics")'
-    Assert-Browser (Evaluate 'document.body.textContent.includes("169100.00") && document.documentElement.scrollWidth <= innerWidth') 'mobile dashboard populated from database'
+    Assert-Browser (Evaluate 'document.body.textContent.includes("\u20b91,69,100") && document.documentElement.scrollWidth <= innerWidth') 'mobile dashboard populated and INR formatted'
     Assert-Browser (Evaluate 'document.querySelector(".menu-toggle").click();document.querySelector(".sidebar").classList.contains("open")') 'mobile sidebar toggle'
     $links = Evaluate 'Array.from(document.querySelectorAll(".sidebar nav a"),link=>link.search)'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
-    foreach ($link in $links) { Navigate "/$link" }
-    Assert-Browser ($links.Count -eq 11) 'all eleven sidebar links navigated'
+    foreach ($theme in @('light','dark')) {
+        foreach ($link in $links) {
+            Navigate "/$link"
+            Assert-Browser (Evaluate "document.documentElement.dataset.theme === '$theme' && !!document.querySelector('.content h1') && document.documentElement.scrollWidth <= document.documentElement.clientWidth && getComputedStyle(document.querySelector('.topbar')).backgroundColor === '$(@{light='rgb(255, 255, 255)';dark='rgb(19, 31, 48)'}[$theme])'") "$theme theme on $link"
+        }
+        if ($theme -eq 'light') { Evaluate 'document.querySelector("[data-theme-toggle]").click(); true' | Out-Null }
+    }
+    Assert-Browser ($links.Count -eq 11) 'all eleven sidebar links navigated in both themes'
+    Navigate '/?page=products'
+    Assert-Browser (Evaluate 'document.querySelector(".entry-panel input[name=sku]").offsetWidth > 0 && document.querySelector(".stock-value").textContent.trim().length > 0 && document.querySelector(".row-actions a").offsetWidth > 0') 'products form, inventory badges and table actions render'
+    Evaluate 'document.querySelector(".row-actions button").click();true' | Out-Null
+    Assert-Browser (Evaluate 'document.querySelector("#confirm-dialog").open && document.querySelector("#confirm-message").textContent.length > 0') 'themed destructive confirmation opens'
+    Evaluate 'document.querySelector("#confirm-dialog button[value=cancel]").click();true' | Out-Null
+    Assert-Browser (Evaluate '!document.querySelector("#confirm-dialog").open && location.search === "?page=products"') 'confirmation cancel preserves the page'
+    Navigate '/?page=categories'
+    Evaluate 'document.querySelector(".entry-panel input[name=name]").value="Temporary UI check";document.querySelector(".entry-panel button[value=save]").click();true' | Out-Null
+    Wait-For 'Array.from(document.querySelectorAll("tbody td")).some(cell=>cell.textContent==="Temporary UI check")'
+    Evaluate 'Array.from(document.querySelectorAll("tbody tr")).find(row=>row.cells[0].textContent==="Temporary UI check").querySelector("button[value=delete]").click();true' | Out-Null
+    Evaluate 'document.querySelector("#confirm-dialog button[value=confirm]").click();true' | Out-Null
+    Wait-For 'document.querySelector(".toast")?.textContent.includes("Record deleted.")'
+    Assert-Browser (Evaluate '!Array.from(document.querySelectorAll("tbody td")).some(cell=>cell.textContent==="Temporary UI check")') 'confirmation sends the original delete action'
     Navigate '/?page=dashboard'
+    Assert-Browser (Evaluate 'Array.from(document.querySelectorAll(".bar")).some(bar=>bar.getBoundingClientRect().height>0) && document.querySelector(".chart").textContent.includes("\u20b91,20,000")') 'chart has scaled bars and exact INR labels'
     Assert-Browser (Evaluate 'document.querySelector(".desktop-menu").click();getComputedStyle(document.querySelector(".sidebar")).visibility === "hidden"') 'desktop sidebar collapses'
     Navigate '/?page=new-order'
     Assert-Browser (Evaluate 'document.querySelector("#add-line").click();document.querySelectorAll(".order-line").length === 2') 'dynamic order row'

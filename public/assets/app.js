@@ -43,11 +43,34 @@ for (const toast of document.querySelectorAll('.toast')) {
     toast.querySelector('button').addEventListener('click', () => toast.remove());
     setTimeout(() => { if (!toast.contains(document.activeElement)) toast.remove(); }, 8000);
 }
+const confirmation = document.querySelector('#confirm-dialog');
+let pendingConfirmation;
+let confirmedForm;
 for (const form of document.querySelectorAll('[data-confirm]')) {
     form.addEventListener('submit', (event) => {
-        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+        if (confirmedForm === form) return;
+        if (!confirmation?.showModal) {
+            if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+            return;
+        }
+        event.preventDefault();
+        pendingConfirmation = { form, submitter: event.submitter };
+        confirmation.querySelector('#confirm-message').textContent = form.dataset.confirm;
+        confirmation.returnValue = 'cancel';
+        confirmation.showModal();
     });
 }
+confirmation?.addEventListener('close', () => {
+    const pending = pendingConfirmation;
+    pendingConfirmation = undefined;
+    if (confirmation.returnValue !== 'confirm' || !pending) return;
+    confirmedForm = pending.form;
+    try {
+        pending.form.requestSubmit(pending.submitter || undefined);
+    } finally {
+        confirmedForm = undefined;
+    }
+});
 for (const button of document.querySelectorAll('[data-print]')) {
     button.addEventListener('click', () => window.print());
 }
