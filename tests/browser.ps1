@@ -104,7 +104,7 @@ try {
     }
     Assert-Browser (Evaluate 'document.querySelector("h1").textContent === "From Order to Production." && document.querySelectorAll(".beat").length === 4') 'desktop landing and four beats'
     Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth') 'desktop landing fits viewport'
-    foreach ($script in @('landing.js','app.js','theme.js')) {
+    foreach ($script in @('landing.js','app.js','theme.js','analytics.js')) {
         $jsonPath = ConvertTo-Json "/assets/$script" -Compress
         $source = Evaluate "fetch($jsonPath).then(response=>response.text())"
         $parsed = Send-Cdp 'Runtime.compileScript' @{expression=$source;sourceURL=$script;persistScript=$false}
@@ -211,6 +211,35 @@ try {
     Assert-Browser (Evaluate '!Array.from(document.querySelectorAll("tbody td")).some(cell=>cell.textContent==="Temporary UI check")') 'confirmation sends the original delete action'
     Navigate '/?page=dashboard'
     Assert-Browser (Evaluate 'Array.from(document.querySelectorAll(".bar")).some(bar=>bar.getBoundingClientRect().height>0) && document.querySelector(".chart").textContent.includes("\u20b91,20,000")') 'chart has scaled bars and exact INR labels'
+    Wait-For 'document.querySelector("[data-count][data-format=money]").textContent === "\u20b91,69,100"'
+    Assert-Browser (Evaluate 'document.querySelectorAll("[data-count]").length === 6 && document.querySelector("[data-count][data-format=money]").textContent === "\u20b91,69,100"') 'six KPI counters reach exact values including INR'
+    foreach ($theme in @('dark','light')) {
+        foreach ($mode in @('bar','line','area','donut')) {
+            Evaluate "{const modeSelect=document.querySelector('[data-chart-mode]');modeSelect.value='$mode';modeSelect.dispatchEvent(new Event('change'));true}" | Out-Null
+            Assert-Browser (Evaluate "document.querySelector('[data-sales-chart]').dataset.chartType === '$mode' && document.documentElement.dataset.theme === '$theme'") "$theme chart selector $mode without navigation"
+        }
+        if ($theme -eq 'dark') { Evaluate 'document.querySelector("[data-theme-toggle]").click();true' | Out-Null }
+    }
+    Assert-Browser (Evaluate 'document.querySelector(".donut-legend").textContent.includes("\u20b91,20,000") && document.querySelector(".donut-ring").style.backgroundImage.includes("conic-gradient")') 'donut represents real monthly values'
+    Navigate '/?page=reports'
+    Assert-Browser (Evaluate 'document.querySelector("[data-chart-mode]").value === "donut"') 'chart mode persists across routes and reload'
+    Evaluate 'document.querySelector("[data-chart-mode]").value="area";document.querySelector("[data-chart-mode]").dispatchEvent(new Event("change"));true' | Out-Null
+    Wait-For '!document.querySelector(".chart-wrapper").hidden'
+    Evaluate 'document.querySelectorAll(".bar-column").item(4).focus();true' | Out-Null
+    Send-Cdp 'Input.dispatchKeyEvent' @{type='keyDown';key='Tab';code='Tab';windowsVirtualKeyCode=9} | Out-Null
+    Send-Cdp 'Input.dispatchKeyEvent' @{type='keyUp';key='Tab';code='Tab';windowsVirtualKeyCode=9} | Out-Null
+    Assert-Browser (Evaluate 'document.activeElement === document.querySelector(".bar-column:last-child")') 'keyboard reaches final chart month'
+    Wait-For 'Number(getComputedStyle(document.querySelector(".bar-column:last-child .chart-tooltip")).opacity) >= .95'
+    Assert-Browser (Evaluate 'document.querySelector(".bar-column:last-child").getAttribute("aria-label").includes("\u20b91,20,000") && getComputedStyle(document.querySelector(".chart-area")).display !== "none"') 'keyboard tooltip preserves exact amount and area is visible'
+    Send-Cdp 'Emulation.setEmulatedMedia' @{features=@(@{name='prefers-reduced-motion';value='reduce'})} | Out-Null
+    Navigate '/?page=dashboard'
+    Assert-Browser (Evaluate 'document.querySelector("[data-count][data-format=money]").textContent === "\u20b91,69,100" && getComputedStyle(document.querySelector(".metric")).animationName === "none"') 'reduced motion shows final KPI values without entry animation'
+    Send-Cdp 'Emulation.setEmulatedMedia' @{features=@()} | Out-Null
+    Evaluate 'localStorage.setItem("orderforge-sales-chart","donut");var original=document.querySelector("[data-sales-chart]");var empty=original.cloneNode(true);empty.querySelectorAll("[data-revenue]").forEach(el=>el.dataset.revenue="0");empty.querySelector(".chart-path").remove();empty.querySelector(".sales-donut").replaceChildren();original.replaceWith(empty);var analytics=document.createElement("script");analytics.src="/assets/analytics.js";document.head.append(analytics);true' | Out-Null
+    Wait-For 'document.querySelector(".donut-center")?.textContent === "No revenue"'
+    Assert-Browser (Evaluate '!document.querySelector(".donut-legend") && !document.querySelector(".sales-donut").hidden') 'zero revenue donut displays an empty state without artificial segments'
+    Evaluate 'localStorage.removeItem("orderforge-sales-chart");true' | Out-Null
+    Navigate '/?page=dashboard'
     Assert-Browser (Evaluate 'document.querySelector(".desktop-menu").click();document.querySelector(".sidebar").getBoundingClientRect().width === 60 && document.querySelector(".sidebar nav a .icon").getBoundingClientRect().width > 0') 'desktop sidebar collapses to an icon rail'
     Navigate '/?page=new-order'
     Assert-Browser (Evaluate 'document.querySelector("#add-line").click();document.querySelectorAll(".order-line").length === 2') 'dynamic order row'
@@ -218,6 +247,7 @@ try {
     Wait-For '!document.querySelector(".order-line").ariaBusy'
     Assert-Browser (Evaluate 'document.querySelector("#order-units").textContent === "1" && document.querySelector(".line-preview").textContent.includes("produce")') 'live preview arithmetic and AJAX'
     Assert-Browser (Evaluate 'Number(document.querySelector("[data-preview=physical]").textContent)-Number(document.querySelector("[data-preview=reserved]").textContent)===Number(document.querySelector("[data-preview=available]").textContent)') 'physical, reserved and available preview agree'
+    Assert-Browser (Evaluate 'Number(document.querySelector("#order-units").textContent) === Number(document.querySelector("#order-reserved").textContent)+Number(document.querySelector("#order-production").textContent) && document.querySelector("#order-allocation").classList.contains("has-units")') 'allocation visual matches the immediate summary totals'
     Evaluate 'document.querySelector("[name=customer]").selectedIndex=1;const rows=document.querySelectorAll(".order-line");rows[0].querySelector("input").value="100";rows[1].querySelector("input").value="4";rows[1].querySelector("select").selectedIndex=2;rows[1].querySelector("select").dispatchEvent(new Event("change",{bubbles:true}));true' | Out-Null
     Wait-For '!document.querySelectorAll(".order-line")[1].ariaBusy'
     Capture '07-order-creation'

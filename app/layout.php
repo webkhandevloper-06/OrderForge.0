@@ -29,6 +29,9 @@ if ($user) {
 <link rel="stylesheet" href="/assets/workspace.css">
 <style media="print">.sidebar,.topbar,.no-print,.toast{display:none!important}.workspace{margin:0!important}.panel{box-shadow:none!important;border:0!important}</style>
 <script defer src="/assets/app.js"></script>
+<?php if ($user && in_array($page,['dashboard','reports'],true)): ?>
+<script defer src="/assets/analytics.js"></script>
+<?php endif ?>
 </head>
 <body class="<?= $user ? 'authenticated' : 'guest' ?>">
 <a class="skip-link" href="#main-content">Skip to content</a>

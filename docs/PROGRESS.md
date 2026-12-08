@@ -43,3 +43,9 @@
 
 - Added a Windows preflight and interactive installer, a laptop setup guide and a final audit checklist. The installer writes a checkout-specific virtual-host snippet, provisions NovaCraft through the existing installer and skips credential prompts on a configured rerun. Apache configuration, hosts edits and service restarts are manual.
 - The isolated verification passed preflight, fresh provisioning, administrator creation, a prompt-free rerun with an unchanged private config, DML-only account checks and syntax validation of the generated Apache snippet. The workflow suite also reconfirmed 50 physical, 20 already reserved, 30 newly reserved, 70 to produce and INR 120,000 invoiced. The permanent database was outside the tests.
+
+## Interactive analytics and motion
+
+- Overview and Sales Reports share the server-rendered six-month revenue series. Bar, line, area and revenue-share donut views switch locally and remember the selected mode. The bar remains available with JavaScript disabled. INR tooltips and legends use the server-formatted amounts.
+- Added eased KPI counters with exact accessible totals, immediately updated order estimates with brief value transitions, animated allocation and production fills, and an inventory stock-mix indicator. Reduced motion skips animated values and entry effects.
+- Chromium verified all four modes in both themes, preference persistence, keyboard tooltip focus, exact KPI completion, the zero-revenue donut fixture, reduced motion, and unchanged allocation amounts. The isolated database and workflow suite passed. The permanent database and public 3D scene were unchanged.

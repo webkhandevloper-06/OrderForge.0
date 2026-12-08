@@ -1,5 +1,54 @@
 'use strict';
 
+const numberMotion = (() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const grouping = new Intl.NumberFormat('en-IN');
+    const format = (value,kind) => {
+        if (kind === 'integer') return grouping.format(value);
+        const fraction = value % 100n;
+        return '\u20b9' + grouping.format(value/100n) +
+            (kind === 'fixed' || fraction ? '.'+String(fraction).padStart(2,'0') : '');
+    };
+    const count = (element,value,kind,duration = 760) => {
+        const final = format(value,kind);
+        if (media.matches || value === 0n) {
+            element.textContent = final;
+            return;
+        }
+        const start = performance.now();
+        element.textContent = format(0n,kind);
+        const tick = (now) => {
+            const progress = Math.min(1,(now-start)/duration);
+            if (progress === 1 || media.matches) {
+                element.textContent = final;
+                return;
+            }
+            const eased = 1-Math.pow(1-progress,3);
+            const digits = value*BigInt(Math.floor(eased*10000))/10000n;
+            element.textContent = format(digits,kind);
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    };
+    const effects = new WeakMap();
+    const update = (element,value) => {
+        if (element.textContent === value) return;
+        if (element instanceof HTMLOutputElement) element.value = value;
+        else element.textContent = value;
+        effects.get(element)?.cancel();
+        if (!media.matches) {
+            effects.set(element,element.animate([
+                {opacity:.66,transform:'translateY(2px)'},{opacity:1,transform:'none'},
+            ],{duration:160,easing:'ease-out'}));
+        }
+    };
+    return { count,format,update };
+})();
+
+for (const counter of document.querySelectorAll('[data-count]')) {
+    numberMotion.count(counter,BigInt(counter.dataset.count),counter.dataset.format);
+}
+
 const menu = document.querySelector('.menu-toggle');
 const sidebar = document.querySelector('.sidebar');
 const desktopMenu = document.querySelector('.desktop-menu');
@@ -128,8 +177,7 @@ if (orderForm) {
     const reserved = document.querySelector('#order-reserved');
     const production = document.querySelector('#order-production');
     const allocation = document.querySelector('#order-allocation');
-    const grouping = new Intl.NumberFormat('en-IN');
-    const formatMoney = (minor) => `\u20b9${grouping.format(minor / 100n)}.${String(minor % 100n).padStart(2,'0')}`;
+    const formatMoney = (minor) => numberMotion.format(minor,'fixed');
     const requests = new WeakMap();
     const refresh = () => {
         let total = 0n;
@@ -172,10 +220,10 @@ if (orderForm) {
                 if (field.textContent !== next) field.textContent = next;
             }
         }
-        output.value = formatMoney(total);
-        demand.textContent = grouping.format(unitsTotal);
-        reserved.textContent = grouping.format(reserveTotal);
-        production.textContent = grouping.format(unitsTotal-reserveTotal);
+        numberMotion.update(output,formatMoney(total));
+        numberMotion.update(demand,numberMotion.format(unitsTotal,'integer'));
+        numberMotion.update(reserved,numberMotion.format(reserveTotal,'integer'));
+        numberMotion.update(production,numberMotion.format(unitsTotal-reserveTotal,'integer'));
         allocation.style.setProperty('--allocation',unitsTotal ? `${reserveTotal/unitsTotal*100}%` : '0%');
         allocation.classList.toggle('has-units',unitsTotal > 0);
         add.disabled = rows.length >= 50;
