@@ -1,0 +1,32 @@
+/* Shared refinements for the workspace and login. */
+body{font-family:"Segoe UI",system-ui,sans-serif}
+.sidebar nav a{padding:.5rem .65rem;border-left:2px solid transparent}
+.sidebar nav a[aria-current]{border-left-color:#69c8ff;background:#21425f}
+.topbar{gap:16px;color:#40516a}
+.desktop-menu{font-size:.78rem;min-height:35px}
+.content{max-width:1600px}
+.panel{box-shadow:0 3px 18px #152d4609}
+.page-heading h1{font-weight:750}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric{border-top:3px solid #2d70df}
+.metric:nth-child(3n + 2){border-top-color:#238453}
+.metric:nth-child(3n){border-top-color:#ca812d}
+.metric strong{font-size:clamp(1.3rem,2.5vw,2.15rem);overflow-wrap:anywhere}
+.metric a{display:inline-block;margin-top:9px;font-size:.82rem}
+.metric a span{display:inline;color:inherit}
+.overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.overview-grid section{min-width:0}
+.distribution{padding:0;margin:0;list-style:none}
+.distribution li{display:grid;grid-template-columns:1fr 3ch 1.2fr;gap:12px;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--line)}
+.distribution progress{width:100%;accent-color:#2563eb}
+.distribution li:last-child{border:0}
+.badge.overdue{background:#feeaea;color:#a51c1c}
+table tbody tr:hover{background:#f7faff}
+.topbar time{font-size:.89rem;transition:font-size .15s,color .15s}
+.topbar time.tick{font-size:.98rem}
+.login-intro{background:radial-gradient(ellipse at 80% 75%,#31577d,transparent 55%),linear-gradient(155deg,#080e19,#152d46 60%);min-height:330px}
+.login-intro .brand:hover{color:#a5d7ff}
+.order-line[data-loading] .line-preview::after{content:" Updating availability...";color:#194fbf}
+@media(min-width:751px){.sidebar-collapsed .sidebar{visibility:hidden}.sidebar-collapsed .workspace{margin-left:0}}
+@media(max-width:750px){.desktop-menu{display:none}.overview-grid{grid-template-columns:minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}

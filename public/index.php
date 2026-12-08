@@ -5,6 +5,15 @@ require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/Catalogue.php';
 require dirname(__DIR__).'/app/Reports.php';
 
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header('Content-Security-Policy: default-src \'self\'; style-src \'self\' \'unsafe-inline\'; frame-ancestors \'none\'; base-uri \'none\'; form-action \'self\'');
+$post = $_SERVER['REQUEST_METHOD'] === 'POST';
+if (!$post && ($_GET['page'] ?? 'home') === 'home') {
+    require dirname(__DIR__).'/app/landing.php';
+    exit;
+}
+
 session_set_cookie_params(['httponly'=>true,'samesite'=>'Strict','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 ini_set('session.use_strict_mode','1');
 ini_set('display_errors','0');
@@ -13,9 +22,6 @@ if (!session_start()) {
     exit('Session storage is unavailable.');
 }
 header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: same-origin');
-header('Content-Security-Policy: default-src \'self\'; style-src \'self\' \'unsafe-inline\'; frame-ancestors \'none\'; base-uri \'none\'; form-action \'self\'');
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 
 $routes = ['dashboard','products','categories','customers','inventory','orders','new-order','order','production','materials','invoice','reports','settings','audit','catalogue-xml','sales-xml','availability','login'];
@@ -24,7 +30,6 @@ $page = is_string($page) && in_array($page,$routes,true) ? $page : 'missing';
 $user = null;
 $error = null;
 $section = null;
-$post = $_SERVER['REQUEST_METHOD'] === 'POST';
 
 try {
     $db = new Database(Database::connect());

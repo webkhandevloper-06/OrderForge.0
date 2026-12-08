@@ -5,6 +5,27 @@ final class Reports
 {
     public function __construct(private readonly Database $db) {}
 
+    public function overview(): array
+    {
+        return [
+            'totals' => $this->db->one("SELECT
+                (SELECT COALESCE(SUM(total_cents),0) FROM invoices) AS sales,
+                (SELECT COUNT(*) FROM products) AS products,
+                (SELECT COUNT(*) FROM customers) AS customers,
+                (SELECT COUNT(*) FROM orders WHERE status IN ('production','ready')) AS pending,
+                (SELECT COUNT(*) FROM orders WHERE status='ready') AS ready,
+                (SELECT COALESCE(SUM(required_qty-completed_qty),0) FROM production_tasks WHERE status IN ('pending','in_progress')) AS production,
+                (SELECT visits FROM page_visits WHERE page='dashboard') AS visits"),
+            'stock' => $this->db->rows('SELECT sku,name,physical-reserved AS available FROM products
+                WHERE physical-reserved <= 5 ORDER BY available,name LIMIT 6'),
+            'deadlines' => $this->db->rows("SELECT o.id,c.name,o.delivery_date,o.status,o.delivery_date<CURRENT_DATE AS overdue
+                FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status IN ('production','ready')
+                AND o.delivery_date IS NOT NULL ORDER BY o.delivery_date,o.id LIMIT 6"),
+            'recent' => $this->db->rows('SELECT id,customer_name,total_cents,issued_at FROM invoices ORDER BY issued_at DESC,id DESC LIMIT 6'),
+            'statuses' => array_column($this->db->rows('SELECT status,COUNT(*) AS total FROM orders GROUP BY status'),'total','status'),
+        ];
+    }
+
     public function sales(): array
     {
         $periods = [];

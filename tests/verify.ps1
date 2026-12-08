@@ -1,3 +1,4 @@
+param([switch]$Browser)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $php = 'C:\xampp\php\php.exe'
@@ -38,6 +39,7 @@ try {
     if ($database.WaitForExit(1600)) { throw 'Isolated MariaDB exited.' }
     Invoke-Php tests/provision.php $dbPort
     Invoke-Php bin/install.php demo
+    Invoke-Php bin/install.php upgrade
     foreach ($role in @('admin','staff')) {
         $env:ORDERFORGE_TEST_PASSWORD | & $php bin/install.php user "test_$role" $role
         if ($LASTEXITCODE -ne 0) { throw "Test account initialization failed for $role." }
@@ -48,6 +50,7 @@ try {
     ) -WorkingDirectory $project -RedirectStandardError (Join-Path $run 'http.log') -WindowStyle Hidden -PassThru
     if ($web.WaitForExit(500)) { throw 'The loopback PHP test server exited.' }
     Invoke-Php tests/integration.php "http://127.0.0.1:$webPort"
+    if ($Browser) { & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run }
 } finally {
     foreach ($process in @($web,$database)) {
         if ($process -and !$process.HasExited) {

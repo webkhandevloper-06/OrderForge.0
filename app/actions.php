@@ -62,7 +62,18 @@ switch ($action) {
             }
             $lines[$id] = whole($quantities[$index],1,1000000);
         }
-        $id = $orders->create(whole($_POST['customer'] ?? null),$actor,$lines);
+        $request = field('request_token',32);
+        if (!preg_match('/\A[a-f0-9]{32}\z/',$request)) {
+            throw new DomainException('Reload the order form before submitting.');
+        }
+        $delivery = field('delivery_date',10,true);
+        if ($delivery !== '') {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d',$delivery);
+            if (!$date || $date->format('Y-m-d') !== $delivery || $delivery < '1000-01-01') {
+                throw new DomainException('Enter a valid delivery date.');
+            }
+        }
+        $id = $orders->create(whole($_POST['customer'] ?? null),$actor,$lines,$delivery ?: null,$request);
         flash('Order created and stock reserved.');
         redirect('order',['id'=>$id]);
     case 'produce':

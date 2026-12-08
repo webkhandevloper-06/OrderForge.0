@@ -8,8 +8,11 @@ if (PHP_SAPI !== 'cli') {
 try {
     $pdo = Database::connect();
     $mode = $argv[1] ?? 'schema';
-    if (in_array($mode,['schema','demo'],true)) {
-        $pdo->exec(file_get_contents(dirname(__DIR__).'/database/schema.sql'));
+    if (in_array($mode,['schema','demo','upgrade'],true)) {
+        if ($mode !== 'upgrade') {
+            $pdo->exec(file_get_contents(dirname(__DIR__).'/database/schema.sql'));
+        }
+        $pdo->exec(file_get_contents(dirname(__DIR__).'/database/migrations/001-order-workflow.sql'));
         if ($mode === 'demo') {
             $db = new Database($pdo);
             $db->transaction(function () use ($db) {
@@ -32,7 +35,7 @@ try {
         (new Database($pdo))->query('INSERT INTO users (username,password_hash,role) VALUES (?,?,?)',
             [$username,password_hash($password,PASSWORD_DEFAULT),$role]);
     } else {
-        throw new DomainException('Choose schema, demo, or user.');
+        throw new DomainException('Choose schema, demo, upgrade, or user.');
     }
     echo "Completed: $mode\n";
 } catch (DomainException $error) {

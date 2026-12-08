@@ -28,7 +28,7 @@ function table(array $headers, array $rows): void
 $isAdmin = $user && $user['role'] === 'admin';
 if ($page === 'login'): ?>
 <section class="login-shell">
-<div class="login-intro"><div class="brand"><span class="brand-icon">OF</span> OrderForge</div>
+<div class="login-intro"><a class="brand" href="/"><span class="brand-icon" aria-hidden="true">OF</span> OrderForge</a>
 <h1>From Order to Production.</h1><p>Manage stock, manufacturing, dispatch, and billing in one workspace.</p></div>
 <form method="post" class="login-form" action="<?= url('login') ?>">
 <h2>Sign in</h2><p>Use your OrderForge account to open the workspace.</p><?= csrf() ?>
@@ -40,13 +40,20 @@ if ($page === 'login'): ?>
     $sales = $reports->sales();
     $max = max(1,...$sales['revenue']);
     if ($page === 'dashboard'):
-        page_title('Overview','Track inventory, manufacturing, and sales.',[[url('new-order'),'New order']]);
-        $stats = $db->one("SELECT (SELECT COUNT(*) FROM orders WHERE status IN ('production','ready')) AS open_orders,
-            (SELECT COUNT(*) FROM production_tasks WHERE status IN ('pending','in_progress')) AS tasks,
-            (SELECT COALESCE(SUM(physical-reserved),0) FROM products) AS available,
-            (SELECT visits FROM page_visits WHERE page='dashboard') AS visits");
-        ?><div class="metrics"><?php foreach (['Open orders'=>$stats['open_orders'],'Active production tasks'=>$stats['tasks'],'Available units'=>$stats['available'],'Overview visits'=>$stats['visits']] as $label=>$value): ?>
-        <article class="panel metric"><span><?= e($label) ?></span><strong><?= e(number_format((int) $value)) ?></strong></article><?php endforeach ?></div><?php
+        page_title('Operations overview','Track stock, production, and sales from one workspace.',[[url('new-order'),'New order']]);
+        $overview = $reports->overview();
+        $stats = $overview['totals'];
+        $metrics = [
+            'Invoiced sales' => ['INR '.decimal((int) $stats['sales']),'All issued invoices','reports'],
+            'Pending orders' => [$stats['pending'],'In production or ready','orders'],
+            'Required production' => [$stats['production'],'Units still to manufacture','production'],
+            'Ready for dispatch' => [$stats['ready'],'Fully reserved orders','orders'],
+            'Active products' => [$stats['products'],'Items in the catalogue','products'],
+            'Total customers' => [$stats['customers'],'Customer accounts','customers'],
+        ];
+        ?><div class="metrics"><?php foreach ($metrics as $label=>[$value,$detail,$destination]): ?>
+        <article class="panel metric"><span><?= e($label) ?></span><strong><?= e($value) ?></strong><a href="<?= url($destination) ?>"><?= e($detail) ?> <span aria-hidden="true">&rarr;</span></a></article>
+        <?php endforeach ?></div><?php
     else:
         page_title('Sales reports','Review dispatched invoices and monthly revenue.',[[url('sales-xml'),'Sales XML'],[url('catalogue-xml'),'Catalogue XML']]);
     endif; ?>
@@ -56,7 +63,27 @@ if ($page === 'login'): ?>
     <?php endforeach ?></div></div>
     <?php if ($page === 'reports'): table(['Month','Invoices','Revenue (INR)'],array_map(fn ($month,$count,$revenue)=>[e($month),e($count),e(decimal($revenue))],$sales['month'],$sales['count'],$sales['revenue'])); endif ?>
     </section>
-    <?php if ($page === 'reports'):
+    <?php if ($page === 'dashboard'): ?>
+    <div class="overview-grid">
+        <section class="panel"><div class="panel-heading"><h2>Low-stock alerts</h2><a href="<?= url('inventory') ?>">Inventory</a></div>
+        <p class="muted">Products with five or fewer units available.</p>
+        <?php table(['SKU','Product','Available'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['available'])],$overview['stock'])); ?></section>
+        <section class="panel"><div class="panel-heading"><h2>Delivery deadlines</h2><a href="<?= url('orders') ?>">Orders</a></div>
+        <?php table(['Order','Customer','Due'],array_map(fn ($row)=>[
+            '<a href="'.url('order',['id'=>$row['id']]).'">#'.e($row['id']).'</a>',e($row['name']),
+            e($row['delivery_date']).($row['overdue'] ? ' '.badge('overdue') : '')
+        ],$overview['deadlines'])); ?></section>
+        <section class="panel"><div class="panel-heading"><h2>Recent transactions</h2><a href="<?= url('reports') ?>">Sales reports</a></div>
+        <?php table(['Invoice','Customer','INR'],array_map(fn ($row)=>[
+            '<a href="'.url('invoice',['id'=>$row['id']]).'">OF-'.e($row['id']).'</a>',e($row['customer_name']),e(decimal((int) $row['total_cents']))
+        ],$overview['recent'])); ?></section>
+        <section class="panel"><h2>Order status distribution</h2><ul class="distribution">
+        <?php $totalOrders = array_sum($overview['statuses']); foreach (['production','ready','dispatched','cancelled'] as $status):
+            $count = (int) ($overview['statuses'][$status] ?? 0); ?>
+            <li><?= badge($status) ?><span><?= e($count) ?></span><progress value="<?= e($count) ?>" max="<?= e(max(1,$totalOrders)) ?>" aria-label="<?= e($status.' orders') ?>"></progress></li>
+        <?php endforeach ?></ul></section>
+    </div><p class="muted">Overview visits <strong><?= e($stats['visits']) ?></strong></p>
+    <?php else:
         $invoices = $db->rows('SELECT id,customer_name,total_cents,issued_at FROM invoices ORDER BY id DESC');
         ?><section class="panel" data-filter><h2>Issued invoices</h2><label class="search">Search invoices<input type="search" data-search></label>
         <?php table(['Invoice','Customer','Issued','Total (INR)'],array_map(fn ($row)=>[
@@ -68,7 +95,8 @@ if ($page === 'login'): ?>
     $canEdit = $isAdmin || $page === 'customers';
     $id = isset($_GET['edit']) && $canEdit ? whole($_GET['edit']) : 0;
     $record = $id ? $db->one("SELECT * FROM $page WHERE id=?",[$id]) : [];
-    $rows = $db->rows($page === 'products' ? 'SELECT p.*,c.name AS category_name FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.name' : "SELECT * FROM $page ORDER BY name");
+    $query = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']),0,100) : '';
+    $rows = $catalogue->search($page,$query);
     page_title(ucfirst($page),match ($page) {
         'products'=>'Maintain the catalogue and selling prices.',
         'materials'=>'Manage raw materials and product recipes.',
@@ -91,7 +119,10 @@ if ($page === 'login'): ?>
     <?php endforeach ?><div class="form-actions"><button name="action" value="save">Save record</button><?php if ($id): ?><a class="button secondary" href="<?= url($page) ?>">Cancel edit</a><?php endif ?></div>
     </form></section>
     <?php endif ?>
-    <section class="panel" data-filter><div class="panel-heading"><h2><?= e(ucfirst($page)) ?> list</h2><label class="search">Search<input type="search" data-search></label></div>
+    <section class="panel" data-filter><div class="panel-heading"><h2><?= e(ucfirst($page)) ?> list</h2>
+    <form class="inline-form" method="get" action="/"><input type="hidden" name="page" value="<?= e($page) ?>">
+    <label class="search">Search<input type="search" name="q" value="<?= e($query) ?>" maxlength="100" data-search></label>
+    <button class="secondary">Search</button><?php if ($query !== ''): ?><a href="<?= url($page) ?>">Clear</a><?php endif ?></form></div>
     <?php table([...array_values($fields),...($canEdit ? ['Actions'] : [])],array_map(function ($row) use ($fields,$canEdit,$page,$isAdmin) {
         $cells = [];
         foreach ($fields as $key=>$label) {
@@ -109,7 +140,7 @@ if ($page === 'login'): ?>
     <?php if ($isAdmin): ?><p class="muted">Set material consumption per product unit. Enter zero to remove a recipe line.</p>
     <form method="post" class="form-grid"><?= csrf() ?>
     <label>Product<select name="product" required><?php options($db->rows('SELECT id,name FROM products ORDER BY name')); ?></select></label>
-    <label>Raw material<select name="material" required><?php options($rows); ?></select></label>
+    <label>Raw material<select name="material" required><?php options($catalogue->search('materials','')); ?></select></label>
     <label>Amount per unit<input name="amount" required inputmode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,3})?"></label>
     <div class="form-actions"><button name="action" value="recipe">Save recipe</button></div></form><?php endif ?>
     <?php table(['Product','Material','Amount per unit'],array_map(fn ($row)=>[e($row['product']),e($row['material']),e(decimal((int) $row['milli_per_unit'],3).' '.$row['unit'])],
@@ -139,8 +170,8 @@ if ($page === 'login'): ?>
             progress_markup($row),badge($row['status'])
         ],$db->rows('SELECT t.*,i.order_id,i.product_name FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id ORDER BY t.id DESC')));
     else:
-        table(['Order','Customer','Created','Status'],array_map(fn ($row)=>[
-            '<a href="'.url('order',['id'=>$row['id']]).'">#'.e($row['id']).'</a>',e($row['name']),e($row['created_at']),badge($row['status'])
+        table(['Order','Customer','Created','Delivery date','Status'],array_map(fn ($row)=>[
+            '<a href="'.url('order',['id'=>$row['id']]).'">#'.e($row['id']).'</a>',e($row['name']),e($row['created_at']),e($row['delivery_date'] ?? 'Unscheduled'),badge($row['status'])
         ],$db->rows('SELECT o.*,c.name FROM orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.id DESC')));
     endif; ?></section>
 <?php elseif ($page === 'new-order'):
@@ -151,7 +182,9 @@ if ($page === 'login'): ?>
     <div class="actions"><a href="<?= url('customers') ?>">Customers</a><a href="<?= url('products') ?>">Products</a></div></section>
     <?php else: ?>
     <section class="panel"><form method="post" id="order-form"><?= csrf() ?>
-    <label>Customer<select name="customer" required><?php options($customers); ?></select></label>
+    <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(16))) ?>">
+    <div class="form-grid"><label>Customer<select name="customer" required><?php options($customers); ?></select></label>
+    <label>Delivery date <input name="delivery_date" type="date" min="1000-01-01" max="9999-12-31"></label></div>
     <h2>Order lines</h2><div id="order-lines"><?php order_line($products); ?></div>
     <template id="order-line"><?php order_line($products); ?></template>
     <div class="order-summary"><button type="button" class="secondary" id="add-line">Add product</button><strong>Estimated total <output id="order-total">INR 0.00</output></strong></div>
@@ -164,7 +197,7 @@ if ($page === 'login'): ?>
     $items=$db->rows('SELECT * FROM order_items WHERE order_id=? ORDER BY id',[$id]);
     $tasks=$db->rows('SELECT t.*,i.product_name FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=? ORDER BY t.id',[$id]);
     $invoice = $order['status'] === 'dispatched' ? $db->one('SELECT id FROM invoices WHERE order_id=?',[$id]) : null;
-    page_title('Order #'.$id,$order['name'].' - '.$order['created_at'],$invoice ? [[url('invoice',['id'=>$invoice['id']]),'View invoice']] : []);
+    page_title('Order #'.$id,$order['name'].' - '.$order['created_at'].($order['delivery_date'] ? ' | Due '.$order['delivery_date'] : ''),$invoice ? [[url('invoice',['id'=>$invoice['id']]),'View invoice']] : []);
     ?><section class="panel"><div class="panel-heading"><h2>Order items</h2><?= badge($order['status']) ?></div>
     <?php table(['Product','Ordered','Reserved','Unit price (INR)','Line total (INR)'],array_map(fn ($row)=>[e($row['product_name']),e($row['quantity']),e($row['reserved']),e(decimal((int) $row['price_cents'])),e(decimal($row['price_cents']*$row['quantity']))],$items)); ?>
     <?php if (in_array($order['status'],['ready','production'],true)): ?><div class="actions padded">

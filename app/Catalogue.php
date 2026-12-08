@@ -12,6 +12,20 @@ final class Catalogue
 
     public function __construct(private readonly Database $db) {}
 
+    public function search(string $table, string $term): array
+    {
+        if (!isset(self::TABLES[$table])) {
+            throw new DomainException('Invalid record type.');
+        }
+        if ($table === 'products') {
+            return $this->db->rows("SELECT p.*,c.name AS category_name FROM products p
+                JOIN categories c ON c.id=p.category_id WHERE LOCATE(?,CONCAT_WS(' ',p.name,p.sku,c.name))>0
+                ORDER BY p.name",[$term]);
+        }
+        $columns = match ($table) {'customers'=>"CONCAT_WS(' ',name,email,phone,address)",'materials'=>"CONCAT_WS(' ',name,unit)",default=>'name'};
+        return $this->db->rows("SELECT * FROM $table WHERE LOCATE(?,$columns)>0 ORDER BY name",[$term]);
+    }
+
     public function save(string $table, int $id, int $actor, bool $delete): void
     {
         $fields = self::TABLES[$table] ?? throw new DomainException('Invalid record type.');

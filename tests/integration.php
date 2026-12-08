@@ -67,6 +67,9 @@ final class Browser
 
     public function post(string $page, string $action, array $data = []): int
     {
+        if ($action === 'order') {
+            $data += ['request_token'=>bin2hex(random_bytes(16))];
+        }
         return $this->request($page,['action'=>$action] + $data);
     }
 
@@ -80,6 +83,9 @@ final class Browser
 $admin = new Browser($base);
 $password = getenv('ORDERFORGE_TEST_PASSWORD') ?: throw new RuntimeException('Missing test account password.');
 $staff = new Browser($base);
+check($admin->request('home') === 200 && str_contains($admin->body,'Explore the Workflow') &&
+    str_contains($admin->body,'href="/?page=login"') && str_contains($admin->body,'#inventory'),
+    'public landing and login CTA');
 check($admin->request('dashboard') === 200 && str_contains($admin->body,'Sign in'),'authentication gate');
 check($admin->post('login','login',['csrf'=>'invalid','username'=>'test_admin','password'=>$password]) === 403,'CSRF enforcement');
 check($admin->post('login','login',['username'=>'test_admin','password'=>'wrong']) === 422,'invalid password rejected');
@@ -96,6 +102,8 @@ foreach (['products','categories','customers','inventory','orders','new-order','
 check($admin->post('categories','save',['table'=>'categories','name'=>'<Demo>']) === 303,'category create');
 $category = (int) $db->one("SELECT id FROM categories WHERE name='<Demo>'")['id'];
 check($admin->request('categories') === 200 && str_contains($admin->body,'&lt;Demo&gt;'),'HTML escaping and category retrieval');
+check($admin->request('categories&q=Demo') === 200 && str_contains($admin->body,'&lt;Demo&gt;') &&
+    !str_contains($admin->body,'Garlands'),'prepared database search');
 check($admin->post('categories','save',['table'=>'categories','id'=>$category,'name'=>'Demo revised']) === 303,'category update');
 check($admin->post('categories','delete',['table'=>'categories','id'=>$category]) === 303 &&
     !$db->query('SELECT id FROM categories WHERE id=?',[$category])->fetch(),'category delete');
@@ -126,6 +134,15 @@ $new = static function (Browser $browser, array $items) use ($customer): int {
     return $browser->id();
 };
 $prior = $new($staff,[$product=>20]);
+$replay = ['customer'=>$customer,'products'=>[$second],'quantities'=>[1],'request_token'=>bin2hex(random_bytes(16)),'delivery_date'=>'2099-01-01'];
+check($staff->post('new-order','order',$replay) === 303,'order with a delivery date');
+$replayedOrder = $staff->id();
+check($staff->post('new-order','order',$replay) === 303 && $staff->id() === $replayedOrder &&
+    (int) $db->query('SELECT COUNT(*) FROM orders WHERE request_token=?',[$replay['request_token']])->fetchColumn() === 1 &&
+    (int) $db->one('SELECT reserved FROM products WHERE id=?',[$second])['reserved'] === 1,'duplicate order confirmation is idempotent');
+check($admin->request('dashboard') === 200 && str_contains($admin->body,'2099-01-01') &&
+    str_contains($admin->body,'Order status distribution'),'dashboard delivery deadline and order status');
+check($staff->post('order','cancel',['order'=>$replayedOrder]) === 303,'release dated test order stock');
 $order = $new($staff,[$product=>100,$second=>2]);
 check(array_values($stock()) === [50,50] && $state($prior) === 'ready' && $state($order) === 'production','50 physical / 20 previously reserved / 30 newly reserved');
 $task = $db->one('SELECT t.* FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=?',[$order]);

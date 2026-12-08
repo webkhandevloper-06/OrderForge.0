@@ -18,7 +18,10 @@ CREATE TABLE IF NOT EXISTS customers (
 CREATE TABLE IF NOT EXISTS orders (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, customer_id INT UNSIGNED NOT NULL REFERENCES customers(id),
  created_by INT UNSIGNED NOT NULL REFERENCES users(id), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
- status ENUM('production','ready','dispatched','cancelled') NOT NULL, INDEX(status,created_at)
+ status ENUM('production','ready','dispatched','cancelled') NOT NULL,
+ delivery_date DATE NULL, request_token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ INDEX(status,created_at), INDEX orders_status_delivery(status,delivery_date),
+ UNIQUE INDEX orders_actor_request(created_by,request_token)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS order_items (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, order_id INT UNSIGNED NOT NULL REFERENCES orders(id),

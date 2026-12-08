@@ -2,6 +2,14 @@
 
 const menu = document.querySelector('.menu-toggle');
 const sidebar = document.querySelector('.sidebar');
+const desktopMenu = document.querySelector('.desktop-menu');
+if (desktopMenu) {
+    desktopMenu.addEventListener('click', () => {
+        const collapsed = document.body.classList.toggle('sidebar-collapsed');
+        desktopMenu.setAttribute('aria-expanded', String(!collapsed));
+        desktopMenu.textContent = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    });
+}
 if (menu && sidebar) {
     const setMenu = (open) => {
         sidebar.classList.toggle('open', open);
@@ -74,6 +82,7 @@ if (orderForm) {
     const add = document.querySelector('#add-line');
     const output = document.querySelector('#order-total');
     const template = document.querySelector('#order-line');
+    const requests = new WeakMap();
     const refresh = () => {
         let total = 0n;
         const rows = [...lines.children];
@@ -121,9 +130,15 @@ if (orderForm) {
         const select = event.target.closest('select');
         const selected = select?.selectedOptions[0];
         if (!selected?.value) return;
+        requests.get(select)?.abort();
+        const request = new AbortController();
+        requests.set(select, request);
+        const line = select.closest('.order-line');
+        line.dataset.loading = 'true';
+        line.setAttribute('aria-busy','true');
         try {
             const query = new URLSearchParams({ page: 'availability', id: selected.value });
-            const response = await fetch('/?' + query, { headers: { Accept: 'application/json' } });
+            const response = await fetch('/?' + query, { headers: { Accept: 'application/json' }, signal: request.signal });
             if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
                 const data = await response.json();
                 selected.dataset.stock = data.available;
@@ -132,6 +147,11 @@ if (orderForm) {
             }
         } catch {
             // The page snapshot remains available when the preview request fails.
+        } finally {
+            if (requests.get(select) === request) {
+                delete line.dataset.loading;
+                line.removeAttribute('aria-busy');
+            }
         }
     });
     refresh();

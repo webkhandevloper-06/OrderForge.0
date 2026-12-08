@@ -31,15 +31,23 @@ final class Orders
         });
     }
 
-    public function create(int $customer, int $actor, array $lines): int
+    public function create(int $customer, int $actor, array $lines, ?string $delivery = null, ?string $request = null): int
     {
         if (!$lines || count($lines) > 50) {
             throw new DomainException('An order requires 1 to 50 distinct products.');
         }
         ksort($lines, SORT_NUMERIC);
-        return $this->db->transaction(function () use ($customer,$actor,$lines) {
-            $this->db->one('SELECT id FROM customers WHERE id=?', [$customer]);
-            $this->db->query("INSERT INTO orders (customer_id,created_by,status) VALUES (?,?,'ready')", [$customer,$actor]);
+        return $this->db->transaction(function () use ($customer,$actor,$lines,$delivery,$request) {
+            try {
+                $this->db->query("INSERT INTO orders (customer_id,created_by,status,delivery_date,request_token) VALUES (?,?,'ready',?,?)",
+                    [$customer,$actor,$delivery,$request]);
+            } catch (PDOException $error) {
+                if ($request === null || (int) ($error->errorInfo[1] ?? 0) !== 1062) {
+                    throw $error;
+                }
+                return (int) $this->db->one('SELECT id FROM orders WHERE created_by=? AND request_token=?',
+                    [$actor,$request])['id'];
+            }
             $order = $this->db->id();
             $needsProduction = false;
             foreach ($lines as $product => $quantity) {

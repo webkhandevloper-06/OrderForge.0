@@ -18,6 +18,7 @@
 *.sql
 !/database/schema.sql
 !/database/seed.sql
+!/database/migrations/*.sql
 *.sql.gz
 *.dump
 *.db
