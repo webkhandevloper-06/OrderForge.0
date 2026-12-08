@@ -7,7 +7,7 @@ The installer targets the MariaDB database named in config/local.php. Create the
 | users | Hashed credentials and admin or staff role |
 | categories, products | Product catalogue, exact price, physical and reserved quantities |
 | customers | Customer identity and contact details |
-| orders, order_items | Customer, creator, status and immutable product name and price captured at order creation |
+| orders, order_items | Customer, creator, status, optional delivery date, actor-scoped request token, and product name and price snapshots |
 | production_tasks | One active requirement record per shortage line and its cumulative completion |
 | stock_movements | Signed physical and reservation deltas with actor, reason and optional order |
 | materials, product_materials | Units and bill-of-materials consumption per product |
@@ -21,3 +21,5 @@ Amounts are integer hundredths of INR. Recipes use integer thousandths of the ma
 Demo data creates catalogue, customers and recipes. Initial stock is zero so all subsequent movements can be tracked. Adjust opening stock using Inventory. The seed option is intended for a fresh empty database. It never creates application logins.
 
 After installation, the web account needs SELECT, INSERT, UPDATE and DELETE on the OrderForge schema. An installer account also needs CREATE, ALTER, INDEX and REFERENCES there. A database administrator can use a separate installer configuration via ORDERFORGE_CONFIG. Never place secrets or SQL files under public/.
+
+For existing data, take a backup and run `bin/install.php upgrade` using the full XAMPP PHP path and installer privileges. The upgrade can be rerun. Previous orders retain their data and have no assigned delivery date or submission token. The dashboard shows outstanding dated orders and calculates overdue status using the database date.

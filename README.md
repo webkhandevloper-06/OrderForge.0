@@ -46,7 +46,9 @@ The verified XAMPP environment uses PHP 8.5.13, Apache 2.4.71, MariaDB 10.11.19,
      ON orderforge_db.* FROM 'orderforge_app'@'127.0.0.1';
    ```
 
-6. Open [http://orderforge.test/](http://orderforge.test/) and sign in. Demo products begin with zero physical stock. Follow the [demo guide](docs/DEMO_GUIDE.md) to add opening stock and run an order through production and billing.
+6. Open [the landing page](http://orderforge.test/), then [sign in](http://orderforge.test/?page=login) to reach the [dashboard](http://orderforge.test/?page=dashboard). Demo products begin with zero physical stock. Follow the [demo guide](docs/DEMO_GUIDE.md) to add opening stock and run an order through production and billing.
+
+For an existing OrderForge database, back it up and run `& C:\xampp\php\php.exe bin/install.php upgrade` with an installer account. This adds optional delivery dates and duplicate confirmation protection without reseeding existing records. See [database setup and privileges](docs/DATABASE.md).
 
 ### Configure XAMPP on Windows if Phase 0 has not been applied
 
@@ -102,7 +104,8 @@ Run these checks after Apache starts. Use `curl.exe -i` with each URL to see its
 
 | URL | Expected result |
 | --- | --- |
-| `http://orderforge.test/` | HTTP 200 with the sign-in screen after database setup |
+| `http://orderforge.test/` | HTTP 200 with the public landing page, independently of database setup |
+| `http://orderforge.test/?page=login` | HTTP 200 after database setup, with a safe setup error (HTTP 503) while the connection is unavailable |
 | `http://localhost/` | XAMPP dashboard, possibly after a redirect |
 | `http://localhost/phpmyadmin/` | phpMyAdmin opens on localhost |
 | `http://orderforge.test/.git/config` | HTTP 403 |
@@ -119,6 +122,9 @@ Keep the Windows hosts entry and Apache configuration outside the repository. To
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File tests/verify.ps1` from the repository root for end-to-end HTTP checks with an isolated MariaDB instance. See the [test cases](docs/TEST_CASES.md) for results and manual checks.
 
+Use `-Browser` with the test runner for Chromium checks when Chrome or Edge is installed. The public scene uses vendored Three.js 0.160.1, GSAP and ScrollTrigger 3.13.0, and Lenis 1.3.8. It can run offline. Mobile, reduced-motion and WebGL fallback modes use a static CSS assembly. See [vendor notices](public/assets/vendor/NOTICES.txt).
+
 - [Project blueprint](docs/PROJECT_BLUEPRINT.md), [architecture](docs/ARCHITECTURE.md) and [database](docs/DATABASE.md)
 - [Syllabus mapping](docs/SYLLABUS_MAPPING.md), [demo guide](docs/DEMO_GUIDE.md) and [viva preparation](docs/VIVA_PREPARATION.md)
 - [Progress](docs/PROGRESS.md) and [known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Feature summary](docs/FEATURE_SUMMARY.md)

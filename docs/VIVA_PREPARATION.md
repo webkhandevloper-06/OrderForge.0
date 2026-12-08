@@ -9,3 +9,6 @@
 - **How is user input protected?** Server validation, prepared SQL values, escaped output, hash-verified passwords and CSRF tokens. Role checks are made on the server.
 - **How do XML exports work?** XMLWriter escapes text and emits a stylesheet processing instruction consumed by the browser.
 - **Why is public/ the document root?** Credentials, PHP internals and SQL remain outside Apache's served path.
+- **Can the landing page open when MariaDB is offline?** The public route renders the template before session creation or database connection. The protected workspace still needs MariaDB.
+- **How is repeated confirmation handled?** The form gives each submission a token. The database enforces that the same actor can use it only once, and a retry returns the existing order ID.
+- **How does the spatial scene stay optional?** Mobile and reduced-motion visitors receive the CSS assembly. When supported, scroll progress drives the Three.js camera and stations through ScrollTrigger with Lenis. The story and links are regular HTML.
