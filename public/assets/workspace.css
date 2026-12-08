@@ -58,22 +58,35 @@
 .overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--s4) }
 .overview-insights { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) }
 .distribution { list-style:none; padding:0; margin:0 }
-.distribution li { display:grid; grid-template-columns:minmax(80px,1fr) 3ch 1.3fr; gap:var(--s2); align-items:center; padding:var(--s2) 0; border-bottom:1px solid var(--border) }
+.distribution li { display:flex; justify-content:space-between; gap:var(--s2); align-items:center; padding:var(--s2) 0; border-bottom:1px solid var(--border) }
 .distribution li:last-child { border:0 }
-.distribution progress { width:100%; accent-color:var(--accent) }
+.status-track { display:flex; height:9px; margin:var(--s3) 0; gap:2px; background:var(--raised); border-radius:6px; overflow:hidden }
+.status-track span { flex:var(--portion); background:var(--accent) }
+.status-track .production { background:var(--chart-production) }
+.status-track .ready { background:var(--chart-ready) }
+.status-track .cancelled { background:var(--chart-cancelled) }
+.distribution .badge::before { background:var(--accent) }
+.distribution .badge.production::before { background:var(--chart-production) }
+.distribution .badge.ready::before { background:var(--chart-ready) }
+.distribution .badge.cancelled::before { background:var(--chart-cancelled) }
+.distribution .badge.dispatched { background:var(--selection); color:var(--link) }
 .production-summary { margin:0 }
 .production-summary div { display:flex; justify-content:space-between; gap:var(--s3); align-items:center; padding:var(--s2) 0; border-bottom:1px solid var(--border) }
 .production-summary div:last-child { border-bottom:0 }
 .production-summary dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums }
 .chart-wrapper,.table-wrap { overflow-x:auto; scrollbar-color:var(--control) var(--surface); scrollbar-width:thin }
-.chart-wrapper { padding:var(--s1) 0 }
-.chart { display:grid; grid-template-columns:repeat(6,minmax(60px,1fr)); gap:var(--s2); font-variant-numeric:tabular-nums }
-.bar-column { text-align:center; font-size:11px; min-width:0 }
-.bar-column>span { display:block; min-height:17px; font-weight:650; white-space:nowrap }
+.chart-wrapper { padding:var(--s2) var(--s1) }
+.sales-plot { display:grid; grid-template-columns:max-content minmax(280px,1fr); gap:var(--s2); align-items:start; padding-top:var(--s2) }
+.chart-axis { display:flex; flex-direction:column; justify-content:space-between; height:132px; text-align:right; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums }
+.chart { display:grid; grid-template-columns:repeat(6,minmax(42px,1fr)); font-variant-numeric:tabular-nums; padding:7px 0 0 }
+.bar-column { position:relative; text-align:center; font-size:11px; min-width:0; border-radius:4px }
 .bar-column>strong { font-weight:550; color:var(--muted) }
-.bar-track { height:124px; display:flex; justify-content:center; align-items:end; border-bottom:1px solid var(--border); background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--border) calc(25% - 1px),var(--border) 25%); margin:var(--s1) 0 var(--s2) }
-.bar { width:min(34px,66%); height:var(--height); background:var(--accent); border-radius:4px 4px 0 0 }
-.bar-column:hover .bar { background:var(--link) }
+.bar-track { height:118px; display:flex; justify-content:center; align-items:end; border-bottom:1px solid var(--border); background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--border) calc(25% - 1px),var(--border) 25%); margin-bottom:var(--s2) }
+.bar { width:min(30px,58%); height:var(--height); background:var(--accent); border-radius:4px 4px 0 0 }
+.bar-column:hover .bar,.bar-column:focus-visible .bar { background:var(--link) }
+.chart-tooltip { position:absolute; z-index:1; top:4px; right:4px; padding:var(--s1) var(--s2); border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-weight:650; white-space:nowrap; opacity:0; pointer-events:none }
+.bar-column:first-child .chart-tooltip { right:auto; left:4px }
+.bar-column:hover .chart-tooltip,.bar-column:focus-visible .chart-tooltip { opacity:1 }
 label { display:grid; min-width:0; gap:var(--s1); font-size:12px; font-weight:650 }
 input,select { display:block; width:100%; min-width:0; min-height:40px; padding:var(--s2) var(--s3); border:1px solid var(--control); border-radius:var(--radius); background:var(--surface); color:var(--text); font-size:14px }
 input::placeholder { color:var(--muted); opacity:1 }
@@ -116,6 +129,9 @@ progress::-moz-progress-bar { background:var(--link); border-radius:6px }
 .order-line { display:grid; grid-template-columns:minmax(0,2fr) minmax(72px,1fr) auto; gap:var(--s2); align-items:end; padding:var(--s3) 0; border-bottom:1px solid var(--border) }
 .order-line .remove-line { grid-column:3; grid-row:1 }
 .line-preview { grid-column:1/-1; min-height:16px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums }
+.line-breakdown { display:flex; flex-wrap:wrap; gap:var(--s1) var(--s3); padding-top:var(--s1) }
+.line-breakdown strong { color:var(--text) }
+.has-shortage .production-value,.has-shortage .production-value strong { color:var(--warning) }
 .order-line[data-loading] .line-preview::after { content:" Updating availability..."; color:var(--link) }
 .order-totals { position:sticky; top:var(--s4); margin:0 }
 .order-totals dl { margin:var(--s4) 0; display:grid; gap:var(--s2) }
@@ -123,10 +139,22 @@ progress::-moz-progress-bar { background:var(--link); border-radius:6px }
 .order-totals dd { margin:0; color:var(--text); font-weight:650; font-variant-numeric:tabular-nums }
 .order-summary { padding-block:var(--s3); border-top:1px solid var(--border) }
 .order-summary output { display:block; color:var(--text); font-size:22px; letter-spacing:-.03em; font-weight:680 }
+.allocation-track { margin-bottom:var(--s3); height:7px; border-radius:6px; overflow:hidden; background:var(--raised) }
+.allocation-track.has-units { background:var(--chart-production) }
+.allocation-track span { display:block; height:100%; width:var(--allocation,0%); background:var(--chart-ready) }
+.workflow-steps { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); align-items:center; margin:0; padding:0; list-style:none; font-size:12px }
+.workflow-steps li { display:flex; align-items:center; gap:var(--s2); color:var(--muted) }
+.workflow-steps li::before { content:""; width:8px; height:8px; border:1px solid var(--control); border-radius:50% }
+.workflow-steps .done::before { background:var(--chart-ready); border-color:var(--chart-ready) }
+.workflow-steps .current,.workflow-steps .started { color:var(--text); font-weight:650 }
+.workflow-steps .current::before { background:var(--accent); border-color:var(--accent) }
+.workflow-steps .started::before { background:var(--chart-production); border-color:var(--chart-production) }
 .order-totals>button { width:100%; margin-top:var(--s2) }
 .invoice { max-width:870px; margin-inline:auto }
+.invoice-heading { padding-bottom:var(--s3); border-bottom:1px solid var(--border) }
+.invoice-heading p { margin:0 }
 .invoice-address { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s4); margin:var(--s4) 0 }
-.invoice-total { text-align:right; margin:var(--s4) 0 }
+.invoice-total { text-align:right; margin:var(--s4) 0; padding:var(--s3); border-top:1px solid var(--border); font-size:18px; font-variant-numeric:tabular-nums }
 .padded { padding-block:var(--s3) }
 .toast { display:flex; justify-content:space-between; align-items:center; gap:var(--s3); background:var(--success-bg); color:var(--success); margin-bottom:var(--s4); padding:var(--s2) var(--s3); border-radius:var(--radius) }
 .toast button { min-height:32px; padding:0 var(--s2); background:transparent; color:inherit; font-size:18px }
@@ -173,6 +201,7 @@ dialog .actions { justify-content:flex-end; margin-top:var(--s4) }
     .line-preview { grid-column:1; grid-row:2 }
 }
 @media print {
+    @page { margin:16mm }
     :root[data-theme] { color-scheme:light; --text:#172033; --muted:#526178; --surface:#fff; --raised:#f1f4f8; --border:#e2e8f0 }
     body { background:#fff;color:#172033 }
     .content { padding:0 }

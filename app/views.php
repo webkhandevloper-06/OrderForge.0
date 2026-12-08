@@ -12,11 +12,11 @@ function badge(string $status): string
     return '<span class="badge '.e($status).'">'.e(ucwords(str_replace(['_','-'],' ',$status))).'</span>';
 }
 
-function display_inr(int $cents): string
+function display_inr(int $cents, bool $fixed = false): string
 {
     [$rupees,$fraction] = explode('.',decimal($cents));
     $grouped = preg_replace('/\B(?=(?:\d{2})*\d{3}$)/',',',$rupees);
-    return "\u{20B9}".$grouped.($fraction === '00' ? '' : '.'.$fraction);
+    return "\u{20B9}".$grouped.(!$fixed && $fraction === '00' ? '' : '.'.$fraction);
 }
 
 function stock_indicator(array $product): string
@@ -62,6 +62,9 @@ if ($page === 'login'): ?>
 <?php elseif ($page === 'dashboard' || $page === 'reports'):
     $sales = $reports->sales();
     $max = max(1,...$sales['revenue']);
+    $scaleStep = 10 ** max(0,strlen((string) $max)-2);
+    $axisStep = intdiv($max-1,4*$scaleStep)*$scaleStep+$scaleStep;
+    $chartMax = 4*$axisStep;
     if ($page === 'dashboard'):
         page_title('Operations overview','Track stock, production, and sales from one workspace.',[[url('new-order'),'New order']]);
         $overview = $reports->overview();
@@ -82,16 +85,34 @@ if ($page === 'login'): ?>
     endif; ?>
     <section class="panel"><h2>Monthly sales</h2><p class="muted">Last six months, based on issued invoices.</p>
     <?php if (!array_sum($sales['count'])): ?><p class="muted">Sales appear here after the first dispatch.</p><?php endif ?>
-    <div class="chart-wrapper" tabindex="0" role="region" aria-label="Revenue by month"><div class="chart"><?php foreach ($sales['month'] as $index=>$month): $revenue=$sales['revenue'][$index]; ?>
-        <div class="bar-column" title="<?= e($month.' | '.display_inr($revenue).' | '.$sales['count'][$index].' invoices') ?>"><span><?= e(display_inr($revenue)) ?></span><div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$max*100,2)) ?>%"></div></div><strong><?= e((new DateTimeImmutable($month.'-01'))->format('M y')) ?></strong></div>
-    <?php endforeach ?></div></div>
+    <div class="chart-wrapper" tabindex="0" role="region" aria-label="Revenue in Indian rupees by month">
+        <div class="sales-plot">
+            <div class="chart-axis" aria-hidden="true"><?php for ($tick=4;$tick>=0;$tick--): ?><span><?= e(display_inr($tick*$axisStep)) ?></span><?php endfor ?></div>
+            <div class="chart"><?php foreach ($sales['month'] as $index=>$month):
+                $revenue=$sales['revenue'][$index];
+                $period=(new DateTimeImmutable($month.'-01'))->format('M y');
+                $description=$period.', '.display_inr($revenue).', '.$sales['count'][$index].' invoices';
+                ?>
+                <div class="bar-column" tabindex="0" role="img" aria-label="<?= e($description) ?>">
+                    <div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$chartMax*100,2)) ?>%"></div></div>
+                    <strong><?= e($period) ?></strong><span class="chart-tooltip" aria-hidden="true"><?= e(display_inr($revenue)) ?> · <?= e($sales['count'][$index]) ?> inv.</span>
+                </div>
+            <?php endforeach ?></div>
+        </div>
+    </div>
     <?php if ($page === 'reports'): table(['Month','Invoices','Revenue (INR)'],array_map(fn ($month,$count,$revenue)=>[e($month),e($count),e(decimal($revenue))],$sales['month'],$sales['count'],$sales['revenue'])); endif ?>
     </section>
     <?php if ($page === 'dashboard'): ?>
-    <section class="panel"><h2>Order status distribution</h2><ul class="distribution">
+    <section class="panel"><div class="panel-heading"><h2>Order status distribution</h2><a href="<?= url('orders') ?>">All orders</a></div>
+    <?php $totalOrders = array_sum($overview['statuses']); ?>
+    <p class="muted"><?= e($totalOrders) ?> orders across all statuses</p>
+    <div class="status-track" aria-hidden="true"><?php foreach (['production','ready','dispatched','cancelled'] as $status):
+        $count=(int) ($overview['statuses'][$status] ?? 0); if ($count): ?>
+        <span class="<?= e($status) ?>" style="--portion:<?= e($count) ?>"></span>
+    <?php endif; endforeach ?></div><ul class="distribution">
     <?php $totalOrders = array_sum($overview['statuses']); foreach (['production','ready','dispatched','cancelled'] as $status):
         $count = (int) ($overview['statuses'][$status] ?? 0); ?>
-        <li><?= badge($status) ?><span><?= e($count) ?></span><progress value="<?= e($count) ?>" max="<?= e(max(1,$totalOrders)) ?>" aria-label="<?= e($status.' orders') ?>"></progress></li>
+            <li><?= badge($status) ?><span class="numeric"><?= e($count) ?></span></li>
     <?php endforeach ?></ul></section></div>
     <div class="overview-grid">
         <section class="panel"><div class="panel-heading"><h2>Low-stock alerts</h2><a href="<?= url('inventory') ?>">Inventory</a></div>
@@ -186,7 +207,8 @@ if ($page === 'login'): ?>
     <label>Quantity change<input name="delta" type="number" required min="-1000000" max="1000000"></label>
     <div class="form-actions"><button name="action" value="stock">Apply adjustment</button></div></form></section><?php endif ?>
     <section class="panel" data-filter><div class="panel-heading"><h2>Stock levels</h2><label class="search">Search products<input type="search" data-search></label></div>
-    <?php table(['SKU','Product','Physical','Reserved','Available'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['physical']),e($row['reserved']),stock_indicator($row)],$products)); ?></section>
+    <p class="muted">Available stock is physical stock minus existing reservations.</p>
+    <?php table(['SKU','Product','Physical','Reserved','Available','Reorder level'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['physical']),e($row['reserved']),stock_indicator($row),e($row['reorder_level'])],$products)); ?></section>
     <section class="panel"><h2>Recent stock movements</h2>
     <?php table(['When','Product','Reason','Physical change','Reserved change'],array_map(fn ($row)=>[e($row['created_at']),e($row['name']),e($row['reason']),e($row['physical_delta']),e($row['reserved_delta'])],
         $db->rows('SELECT s.*,p.name FROM stock_movements s JOIN products p ON p.id=s.product_id ORDER BY s.id DESC LIMIT 50'))); ?></section>
@@ -226,6 +248,7 @@ if ($page === 'login'): ?>
     <dl><div><dt>Units entered</dt><dd id="order-units">0</dd></div>
     <div><dt>To reserve</dt><dd id="order-reserved">0</dd></div>
     <div><dt>To manufacture</dt><dd id="order-production">0</dd></div></dl>
+    <div class="allocation-track" id="order-allocation" aria-hidden="true"><span></span></div>
     <div class="order-summary"><label for="order-total">Estimated total</label><output id="order-total">INR 0.00</output></div>
     <p class="muted">Stock and prices are confirmed when you create the order.</p>
     <button name="action" value="order">Create order</button></aside></form>
@@ -237,6 +260,15 @@ if ($page === 'login'): ?>
     $tasks=$db->rows('SELECT t.*,i.product_name FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=? ORDER BY t.id',[$id]);
     $invoice = $order['status'] === 'dispatched' ? $db->one('SELECT id FROM invoices WHERE order_id=?',[$id]) : null;
     page_title('Order #'.$id,$order['name'].' - '.$order['created_at'].($order['delivery_date'] ? ' | Due '.$order['delivery_date'] : ''),$invoice ? [[url('invoice',['id'=>$invoice['id']]),'View invoice']] : []);
+    if ($order['status'] !== 'cancelled'):
+        $stages=['production'=>'Production','ready'=>'Ready for dispatch','dispatched'=>'Invoice issued'];
+        $current=array_search($order['status'],array_keys($stages),true);
+        ?><section class="panel workflow-panel" aria-label="Order workflow"><ol class="workflow-steps">
+        <li class="done">Order confirmed</li><li class="<?= $current > 0 ? 'done' : 'started' ?>">Stock reservation</li>
+        <?php foreach (array_keys($stages) as $step=>$status): if ($status === 'production' && !$tasks) { continue; } ?>
+            <li class="<?= $step < $current ? 'done' : ($step === $current ? 'current' : '') ?>" <?= $step === $current ? 'aria-current="step"' : '' ?>><?= e($stages[$status]) ?></li>
+        <?php endforeach ?></ol></section><?php
+    endif;
     ?><section class="panel"><div class="panel-heading"><h2>Order items</h2><?= badge($order['status']) ?></div>
     <?php table(['Product','Ordered','Reserved','Unit price (INR)','Line total (INR)'],array_map(fn ($row)=>[e($row['product_name']),e($row['quantity']),e($row['reserved']),e(decimal((int) $row['price_cents'])),e(decimal($row['price_cents']*$row['quantity']))],$items)); ?>
     <?php if (in_array($order['status'],['ready','production'],true)): ?><div class="actions padded">
@@ -257,11 +289,11 @@ if ($page === 'login'): ?>
     $invoice=$db->one('SELECT * FROM invoices WHERE id=?',[$id]);
     $items=$db->rows('SELECT * FROM invoice_items WHERE invoice_id=? ORDER BY id',[$id]);
     ?><div class="no-print actions padded"><a href="<?= url('order',['id'=>$invoice['order_id']]) ?>">Back to order</a><button type="button" data-print>Print invoice</button></div>
-    <article class="panel invoice"><div class="panel-heading"><div><h1>Invoice OF-<?= e($id) ?></h1><p><?= e($invoice['issued_at']) ?></p></div><strong><?= e($invoice['business_name']) ?></strong></div>
+    <article class="panel invoice"><div class="panel-heading invoice-heading"><div><h1>Invoice OF-<?= e($id) ?></h1><p class="muted">Issued <?= e($invoice['issued_at']) ?></p></div><a class="invoice-reference" href="<?= url('order',['id'=>$invoice['order_id']]) ?>">Order #<?= e($invoice['order_id']) ?></a></div>
     <div class="invoice-address"><section><h2>From</h2><p><?= e($invoice['business_name']) ?><br><?= e($invoice['business_address']) ?></p></section>
     <section><h2>Bill to</h2><p><?= e($invoice['customer_name']) ?><br><?= e($invoice['customer_address']) ?></p></section></div>
-    <?php table(['Product','Quantity','Unit price (INR)','Total (INR)'],array_map(fn ($row)=>[e($row['product_name']),e($row['quantity']),e(decimal((int) $row['price_cents'])),e(decimal($row['quantity']*$row['price_cents']))],$items)); ?>
-    <p class="invoice-total"><strong>Total INR <?= e(decimal((int) $invoice['total_cents'])) ?></strong></p>
+    <?php table(['Product','Quantity','Unit price (INR)','Total (INR)'],array_map(fn ($row)=>[e($row['product_name']),e($row['quantity']),e(display_inr((int) $row['price_cents'],true)),e(display_inr($row['quantity']*$row['price_cents'],true))],$items)); ?>
+    <p class="invoice-total"><strong>Total <?= e(display_inr((int) $invoice['total_cents'],true)) ?></strong></p>
     <p>Academic demonstration document only. This is not a GST-compliant invoice.</p></article>
 <?php elseif ($page === 'settings'):
     page_title('Settings','Update the business details used on future invoices.');
@@ -286,7 +318,15 @@ function progress_markup(array $row): string
 function order_line(array $products): void
 {
     ?><div class="order-line"><label>Product<select name="products[]" required><option value="">Select...</option>
-    <?php foreach ($products as $product): ?><option value="<?= e($product['id']) ?>" data-price="<?= e($product['price_cents']) ?>" data-stock="<?= e($product['physical']-$product['reserved']) ?>"><?= e($product['name'].' ('.$product['sku'].')') ?></option><?php endforeach ?>
+    <?php foreach ($products as $product): ?><option value="<?= e($product['id']) ?>" data-price="<?= e($product['price_cents']) ?>" data-stock="<?= e($product['physical']-$product['reserved']) ?>" data-physical="<?= e($product['physical']) ?>" data-reserved="<?= e($product['reserved']) ?>"><?= e($product['name'].' ('.$product['sku'].')') ?></option><?php endforeach ?>
     </select></label><label>Quantity<input name="quantities[]" type="number" value="1" min="1" max="1000000" required></label>
-    <output class="line-preview" aria-live="polite"></output><button type="button" class="secondary remove-line">Remove</button></div><?php
+    <output class="line-preview" aria-live="polite"><span class="line-feedback"></span><span hidden class="line-breakdown">
+        <span><strong data-preview="price"></strong> per unit</span>
+        <span>Requested <strong data-preview="requested"></strong></span>
+        <span>Physical <strong data-preview="physical"></strong></span>
+        <span>Already reserved <strong data-preview="reserved"></strong></span>
+        <span>Available <strong data-preview="available"></strong></span>
+        <span>To reserve <strong data-preview="allocate"></strong></span>
+        <span class="production-value">To produce <strong data-preview="produce"></strong></span>
+    </span></output><button type="button" class="secondary remove-line">Remove</button></div><?php
 }

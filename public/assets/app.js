@@ -127,6 +127,7 @@ if (orderForm) {
     const demand = document.querySelector('#order-units');
     const reserved = document.querySelector('#order-reserved');
     const production = document.querySelector('#order-production');
+    const allocation = document.querySelector('#order-allocation');
     const grouping = new Intl.NumberFormat('en-IN');
     const formatMoney = (minor) => `\u20b9${grouping.format(minor / 100n)}.${String(minor % 100n).padStart(2,'0')}`;
     const requests = new WeakMap();
@@ -143,14 +144,16 @@ if (orderForm) {
         for (const row of rows) {
             const select = row.querySelector('select');
             const quantity = row.querySelector('input');
-            const preview = row.querySelector('output');
+            const breakdown = row.querySelector('.line-breakdown');
+            const feedback = row.querySelector('.line-feedback');
             const value = select.selectedOptions[0];
             const units = Number(quantity.value);
             const duplicate = (counts.get(select.value) ?? 0) > 1;
             select.setCustomValidity(duplicate ? 'Choose each product only once.' : '');
             row.querySelector('button').disabled = rows.length === 1;
             if (!value?.value || !quantity.validity.valid || !units || duplicate) {
-                preview.textContent = duplicate ? 'Duplicate product' : '';
+                breakdown.hidden = true;
+                feedback.textContent = duplicate ? 'Choose a different product for this line.' : '';
                 continue;
             }
             const available = Number(value.dataset.stock);
@@ -159,12 +162,22 @@ if (orderForm) {
             total += BigInt(units) * price;
             unitsTotal += units;
             reserveTotal += reserve;
-            preview.textContent = `${formatMoney(price)} per unit | ${available} available | ${reserve} to reserve | ${units - reserve} to produce`;
+            feedback.textContent = '';
+            breakdown.hidden = false;
+            breakdown.classList.toggle('has-shortage',units > reserve);
+            const details = { price:formatMoney(price),requested:units,physical:value.dataset.physical,
+                reserved:value.dataset.reserved,available,allocate:reserve,produce:units-reserve };
+            for (const field of breakdown.querySelectorAll('[data-preview]')) {
+                const next = String(details[field.dataset.preview]);
+                if (field.textContent !== next) field.textContent = next;
+            }
         }
         output.value = formatMoney(total);
         demand.textContent = grouping.format(unitsTotal);
         reserved.textContent = grouping.format(reserveTotal);
         production.textContent = grouping.format(unitsTotal-reserveTotal);
+        allocation.style.setProperty('--allocation',unitsTotal ? `${reserveTotal/unitsTotal*100}%` : '0%');
+        allocation.classList.toggle('has-units',unitsTotal > 0);
         add.disabled = rows.length >= 50;
     };
     add.addEventListener('click', () => {
@@ -193,12 +206,14 @@ if (orderForm) {
         line.dataset.loading = 'true';
         line.setAttribute('aria-busy','true');
         try {
-            const query = new URLSearchParams({ page: 'availability', id: selected.value });
+            const query = new URLSearchParams({ page: 'availability', id: selected.value, detail: '1' });
             const response = await fetch('/?' + query, { headers: { Accept: 'application/json' }, signal: request.signal });
             if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
                 const data = await response.json();
                 selected.dataset.stock = data.available;
                 selected.dataset.price = data.price_cents;
+                selected.dataset.physical = data.physical;
+                selected.dataset.reserved = data.reserved;
                 refresh();
             }
         } catch {

@@ -182,7 +182,7 @@ $invoice = $staff->id();
 check(array_values($stock()) === [20,20] && $state($order) === 'dispatched','dispatch deducts physical and reserved inventory');
 check((int) $db->one('SELECT total_cents FROM invoices WHERE id=?',[$invoice])['total_cents'] === 12000000 &&
     count($db->rows('SELECT id FROM invoice_items WHERE invoice_id=?',[$invoice])) === 1,'100 Wooden Chairs invoice for INR 120000');
-check($admin->request('invoice&id='.$invoice) === 200 && str_contains($admin->body,'120000.00') &&
+check($admin->request('invoice&id='.$invoice) === 200 && str_contains($admin->body,'1,20,000.00') &&
     str_contains($admin->body,'Academic demonstration') && str_contains($admin->body,'NovaCraft Furniture'),'printable invoice and business snapshot');
 check($staff->post('order','dispatch',['order'=>$order]) === 422 && $staff->post('order','cancel',['order'=>$order]) === 422,'duplicate dispatch and dispatched cancellation blocked');
 check($staff->post('order','cancel',['order'=>$prior]) === 303 && array_values($stock()) === [20,0],'cancellation releases reservation');

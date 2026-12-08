@@ -69,7 +69,8 @@ try {
         $reports->xml($page === 'catalogue-xml' ? 'catalogue' : 'sales');
     }
     if ($page === 'availability') {
-        $product = $db->one('SELECT price_cents,physical-reserved AS available FROM products WHERE id=?',
+        $columns = ($_GET['detail'] ?? '') === '1' ? ',physical,reserved' : '';
+        $product = $db->one('SELECT price_cents,physical-reserved AS available'.$columns.' FROM products WHERE id=?',
             [whole($_GET['id'] ?? null)]);
         header('Content-Type: application/json; charset=UTF-8');
         echo json_encode(array_map('intval',$product), JSON_THROW_ON_ERROR);

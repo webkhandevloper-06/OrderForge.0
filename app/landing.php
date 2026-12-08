@@ -33,7 +33,7 @@
                     <div class="machine-block block-out"><i></i><i></i></div>
                     <div class="machine-crane"></div>
                 </div>
-                <div class="stage-tags"><span><i></i> Stock intake</span><span><i></i> Production cell</span><span><i></i> Dispatch rail</span></div>
+                <div class="stage-tags"><span><i></i> Stock intake</span><span><i></i> Production cell</span><span><i></i> Inspection and dispatch</span></div>
             </div>
         </div>
         <div class="beats">
@@ -41,7 +41,7 @@
             <div class="beat-copy">
                 <p class="eyebrow"><i></i> Manufacturing operations</p>
                 <h1>From Order to <em>Production.</em></h1>
-                <p class="intro">Connect inventory, manufacturing, customer orders and billing in one powerful workflow.</p>
+                <p class="intro">Reserve what is in stock, plan what needs to be made, and invoice when the order ships.</p>
                 <div class="ctas"><a class="cta cta-primary" href="<?= url('login') ?>">Open OrderForge <span aria-hidden="true">&rarr;</span></a><a class="cta cta-outline" href="#inventory">Explore the Workflow <span aria-hidden="true">&darr;</span></a></div>
             </div>
         </section>

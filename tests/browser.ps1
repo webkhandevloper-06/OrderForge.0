@@ -148,6 +148,17 @@ try {
     Assert-Browser (Evaluate 'document.documentElement.dataset.theme === "light" && document.querySelector("[data-theme-toggle]").ariaChecked === "false"') 'login light theme persists on reload'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
     Capture '02-sign-in'
+    Assert-Browser (Evaluate 'getComputedStyle(document.documentElement).colorScheme.includes("light") && getComputedStyle(document.querySelector("#login-password")).backgroundColor === "rgb(255, 255, 255)"') 'light sign-in uses white native inputs'
+    Send-Cdp 'Emulation.setAutoDarkModeOverride' @{enabled=$true} | Out-Null
+    $sample = Send-Cdp 'Page.captureScreenshot' @{format='png';fromSurface=$true}
+    Add-Type -AssemblyName System.Drawing
+    $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($sample.data))
+    $image = [Drawing.Bitmap]::new($stream)
+    try {
+        $pixel = $image.GetPixel(5,10)
+        Assert-Browser ($pixel.R -ge 245 -and $pixel.G -ge 245 -and $pixel.B -ge 245) 'light top bar stays white under Chromium auto darkening'
+    } finally { $image.Dispose(); $stream.Dispose() }
+    Send-Cdp 'Emulation.setAutoDarkModeOverride' @{enabled=$false} | Out-Null
     Assert-Browser (Evaluate 'document.querySelector("[data-password-toggle]").click();document.querySelector("#login-password").type === "text"') 'password visibility toggles'
     Evaluate 'document.querySelector("[data-password-toggle]").click();true' | Out-Null
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=390;height=844;deviceScaleFactor=1;mobile=$true} | Out-Null
@@ -164,6 +175,11 @@ try {
     Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth && !document.querySelector("#main-content").inert') 'tablet layout fits and clears mobile navigation state'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
     foreach ($theme in @('light','dark')) {
+        foreach ($width in @(1920,1440,1366,1024,768,390)) {
+            Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=$width;height=900;deviceScaleFactor=1;mobile=($width -eq 390)} | Out-Null
+            Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth') "$theme dashboard fits $width px"
+        }
+        Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
         foreach ($link in $links) {
             Navigate "/$link"
             Assert-Browser (Evaluate "document.documentElement.dataset.theme === '$theme' && !!document.querySelector('.content h1') && document.documentElement.scrollWidth <= document.documentElement.clientWidth && getComputedStyle(document.querySelector('.topbar')).backgroundColor === '$(@{light='rgb(255, 255, 255)';dark='rgb(16, 23, 34)'}[$theme])'") "$theme theme on $link"
@@ -175,6 +191,7 @@ try {
                 'dark/?page=production' { Capture '08-production' }
                 'dark/?page=inventory' { Capture '09-inventory' }
             }
+            Capture "$theme-$($link -replace '^\?page=','')"
         }
         if ($theme -eq 'light') { Evaluate 'document.querySelector("[data-theme-toggle]").click(); true' | Out-Null }
     }
@@ -200,16 +217,23 @@ try {
     Evaluate 'const select=document.querySelector(".order-line select");select.selectedIndex=1;select.dispatchEvent(new Event("change",{bubbles:true}));true' | Out-Null
     Wait-For '!document.querySelector(".order-line").ariaBusy'
     Assert-Browser (Evaluate 'document.querySelector("#order-units").textContent === "1" && document.querySelector(".line-preview").textContent.includes("produce")') 'live preview arithmetic and AJAX'
+    Assert-Browser (Evaluate 'Number(document.querySelector("[data-preview=physical]").textContent)-Number(document.querySelector("[data-preview=reserved]").textContent)===Number(document.querySelector("[data-preview=available]").textContent)') 'physical, reserved and available preview agree'
     Evaluate 'document.querySelector("[name=customer]").selectedIndex=1;const rows=document.querySelectorAll(".order-line");rows[0].querySelector("input").value="100";rows[1].querySelector("input").value="4";rows[1].querySelector("select").selectedIndex=2;rows[1].querySelector("select").dispatchEvent(new Event("change",{bubbles:true}));true' | Out-Null
     Wait-For '!document.querySelectorAll(".order-line")[1].ariaBusy'
     Capture '07-order-creation'
+    Navigate '/?page=production'
+    $taskOrder = Evaluate 'document.querySelector("tbody a").search'
+    Navigate "/$taskOrder"
+    Assert-Browser (Evaluate 'document.querySelector(".workflow-steps [aria-current=step]")?.textContent === "Production"') 'order workflow reflects the actual production state'
+    Capture '11-order-workflow'
     Navigate '/?page=catalogue-xml'
     Assert-Browser (Evaluate 'document.documentElement.tagName === "catalogue" && getComputedStyle(document.documentElement).display === "block"') 'catalogue XML stylesheet applied'
     Navigate '/?page=reports'
     $invoice = Evaluate 'document.querySelector("[data-filter] a[href*=\"page=invoice\"]").search'
     Navigate "/$invoice"
+    Capture '12-invoice'
     Send-Cdp 'Emulation.setEmulatedMedia' @{media='print'} | Out-Null
-    Assert-Browser (Evaluate 'getComputedStyle(document.querySelector(".sidebar")).display === "none" && document.querySelector(".invoice-total").textContent.includes("120000.00")') 'print stylesheet and invoice total'
+    Assert-Browser (Evaluate 'getComputedStyle(document.querySelector(".sidebar")).display === "none" && document.querySelector(".invoice-total").textContent.includes("\u20b91,20,000.00")') 'print stylesheet and exact formatted invoice total'
     $pdf = Send-Cdp 'Page.printToPDF'
     Assert-Browser ($pdf.data.StartsWith('JVBERi0')) 'invoice rendered as PDF'
     Assert-Browser ($script:browserErrors.Count -eq 0) ('no browser console errors: '+($script:browserErrors -join ' | '))

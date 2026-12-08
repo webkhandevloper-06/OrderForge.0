@@ -1,5 +1,23 @@
 import * as THREE from './vendor/three.module.min.js';
 
+function beveledBlock() {
+    const geometry = new THREE.BoxGeometry(1,1,1,3,3,3);
+    const positions = geometry.getAttribute('position');
+    const normals = geometry.getAttribute('normal');
+    const point = new THREE.Vector3();
+    const inner = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    for (let index = 0; index < positions.count; index++) {
+        point.fromBufferAttribute(positions,index);
+        inner.copy(point).clampScalar(-.45,.45);
+        normal.subVectors(point,inner).normalize();
+        point.copy(inner).addScaledVector(normal,.05);
+        positions.setXYZ(index,point.x,point.y,point.z);
+        normals.setXYZ(index,normal.x,normal.y,normal.z);
+    }
+    return geometry;
+}
+
 export function mount(stage, gsap, ScrollTrigger, Lenis) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.shadowMap.enabled = true;
@@ -13,12 +31,14 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
     scene.add(forge);
 
     const boxes = new Map();
-    const boxGeometry = new THREE.BoxGeometry(1,1,1);
-    const bright = new THREE.MeshStandardMaterial({ color: 0xa4b4c9, metalness: .86, roughness: .32 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x243c56, metalness: .70, roughness: .46 });
+    const boxGeometry = beveledBlock();
+    const bright = new THREE.MeshStandardMaterial({ color: 0xb6c3ce, metalness: .83, roughness: .27 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x293140, metalness: .62, roughness: .5 });
     const blue = new THREE.MeshStandardMaterial({ color: 0x327bb0, metalness: .55, roughness: .36, emissive: 0x0b3c60, emissiveIntensity: .26 });
     const amber = new THREE.MeshStandardMaterial({ color: 0xe89a4f, metalness: .58, roughness: .32, emissive: 0x6e2f0c, emissiveIntensity: .45 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x18334b, metalness: .65, roughness: .18 });
+    const crates = new THREE.MeshStandardMaterial({ color: 0x8f6648, metalness: .06, roughness: .73 });
+    const rollerGeometry = new THREE.CylinderGeometry(.055,.055,.96,12,1);
 
     function part(parent, size, position, material) {
         if (!boxes.has(parent)) boxes.set(parent,new Map());
@@ -35,7 +55,17 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
         part(forge,[7.04,.16,.14],[0,.3,z],bright);
         for (let x = -3; x <= 3; x++) part(forge,[.09,.075,.10],[x,.39,z],dark);
     }
-    for (let x = -3.2; x <= 3.3; x += .23) part(forge,[.12,.08,.83],[x,.34,0],bright);
+    part(forge,[7.02,.06,1.08],[0,.24,0],glass);
+    for (const z of [-.53,.53]) part(forge,[7.02,.16,.09],[0,.36,z],dark);
+    const rollers = new THREE.InstancedMesh(rollerGeometry,bright,32);
+    const roller = new THREE.Matrix4().makeRotationX(Math.PI/2);
+    for (let index = 0; index < rollers.count; index++) {
+        roller.setPosition(-3.3+index*.21,.38,0);
+        rollers.setMatrixAt(index,roller);
+    }
+    rollers.castShadow = true;
+    rollers.receiveShadow = true;
+    forge.add(rollers);
     for (const x of [-3.08,3.08]) for (const z of [-1.25,1.25]) part(forge,[.48,.32,.47],[x,-.24,z],dark);
 
     const stations = [];
@@ -51,8 +81,9 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
     }
     const intake = station(-2.65,0,blue);
     for (const x of [-.34,0,.34]) {
-        part(intake,[.27,.54,.62],[x,.36,0],bright);
-        part(intake,[.24,.07,.56],[x,.66,0],blue);
+        part(intake,[.27,.44,.55],[x,.35,0],crates);
+        part(intake,[.29,.05,.58],[x,.59,0],bright);
+        part(intake,[.18,.075,.018],[x,.35,.279],blue);
     }
     const order = station(-1.94,-.95,blue);
     part(order,[.72,.11,.56],[0,.19,0],dark);
@@ -63,15 +94,25 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
     for (const x of [-.57,.57]) part(production,[.12,.78,.68],[x,.57,0],bright);
     part(production,[1.27,.14,.72],[0,1.02,0],bright);
     part(production,[.36,.12,.32],[0,.89,0],amber);
+    part(production,[.10,.16,.10],[.47,1.15,.19],amber);
+    for (const x of [-.40,-.20,0,.20,.40]) part(production,[.105,.026,.036],[x,.975,.373],dark);
     const materials = station(.76,-.95,amber);
     for (const z of [-.25,0,.25]) part(materials,[.68,.16,.17],[0,.25,z],amber);
+    const inspection = station(1.15,.91,blue);
+    part(inspection,[.10,.62,.12],[-.36,.43,0],bright);
+    part(inspection,[.10,.62,.12],[.36,.43,0],bright);
+    part(inspection,[.82,.13,.25],[0,.75,0],dark);
+    part(inspection,[.40,.035,.16],[0,.675,0],blue);
+    part(inspection,[.46,.08,.49],[0,.24,0],crates);
     const dispatch = station(2.1,0,blue);
     part(dispatch,[.91,.43,.7],[0,.32,0],bright);
     part(dispatch,[.91,.055,.73],[0,.55,0],blue);
+    for (const x of [-.29,.29]) part(dispatch,[.05,.485,.052],[x,.32,.362],dark);
     const billing = station(2.82,-.93,blue);
     part(billing,[.43,.68,.12],[0,.43,.1],dark);
     part(billing,[.55,.41,.085],[0,.68,.18],blue);
     part(billing,[.43,.27,.015],[0,.68,.23],glass);
+    for (const y of [.62,.69,.76]) part(billing,[.22,.018,.016],[-.04,y,.243],blue);
     for (const [parent,materials] of boxes) {
         for (const [material,transforms] of materials) {
             const mesh = new THREE.InstancedMesh(boxGeometry,material,transforms.length);
@@ -82,20 +123,20 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
         }
     }
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(24,24), new THREE.ShadowMaterial({ opacity: .34 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(24,24), new THREE.ShadowMaterial({ opacity: .40 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -.43;
     ground.receiveShadow = true;
     scene.add(ground);
-    scene.add(new THREE.HemisphereLight(0xd4ebff,0x18263a,1.55));
-    const key = new THREE.DirectionalLight(0xe1f2ff,2.6);
+    scene.add(new THREE.HemisphereLight(0xe1ebf5,0x202735,1.45));
+    const key = new THREE.DirectionalLight(0xffeedb,2.9);
     key.position.set(-4,7,5);
     key.castShadow = true;
     Object.assign(key.shadow.camera,{ left:-6,right:6,top:5,bottom:-5,far:22 });
     key.shadow.mapSize.set(512,512);
     key.shadow.normalBias = .025;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x69c8ff,1.9);
+    const rim = new THREE.DirectionalLight(0x8fc7ff,1.55);
     rim.position.set(4,2,-3);
     scene.add(rim);
 
@@ -119,7 +160,7 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
     cards.dispose();
     for (const card of studio.children) card.material.dispose();
 
-    const pose = { angle: .50, elevation: 4.3, radius: 11.9, spread: 0, lift: 0 };
+    const pose = { angle: .50, elevation: 4.65, radius: 12.65, spread: 0, lift: 0 };
     let dirty = true;
     let frame = 0;
     let pointerX = 0;
@@ -222,7 +263,8 @@ export function mount(stage, gsap, ScrollTrigger, Lenis) {
             }
         }
         boxGeometry.dispose();
-        for (const material of [bright,dark,blue,amber,glass,ground.material]) material.dispose();
+        rollerGeometry.dispose();
+        for (const material of [bright,dark,blue,amber,glass,crates,ground.material]) material.dispose();
         ground.geometry.dispose();
         renderer.dispose();
     };
