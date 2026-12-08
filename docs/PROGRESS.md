@@ -38,3 +38,8 @@
 - Light and dark mode now declare explicit browser colour schemes. Tested normal Chromium and simulated Chromium auto darkening. The light sign-in inputs computed white and a sampled top-bar pixel stayed white under auto darkening. Browser extensions can independently restyle pages and were outside this test.
 - Refined the local Three.js assembly with instanced rollers, beveled components and an inspection station. Updated 1.5-second scroll samples measured 60 fps in headless Chromium on AMD Radeon RX Vega 11 and 5 to 7 fps in SwiftShader software rendering. Static mode remains available. The permanent database was outside the isolated verification run.
 - The invoice uses Indian digit grouping with two decimal places on its printed prices and total. Validation compares the underlying cents separately from the display. Chromium checked both themes across all eleven workspace pages and at dashboard widths of 1920, 1440, 1366, 1024, 768 and 390 pixels.
+
+## Final version freeze and laptop portability
+
+- Added a Windows preflight and interactive installer, a laptop setup guide and a final audit checklist. The installer writes a checkout-specific virtual-host snippet, provisions NovaCraft through the existing installer and skips credential prompts on a configured rerun. Apache configuration, hosts edits and service restarts are manual.
+- The isolated verification passed preflight, fresh provisioning, administrator creation, a prompt-free rerun with an unchanged private config, DML-only account checks and syntax validation of the generated Apache snippet. The workflow suite also reconfirmed 50 physical, 20 already reserved, 30 newly reserved, 70 to produce and INR 120,000 invoiced. The permanent database was outside the tests.

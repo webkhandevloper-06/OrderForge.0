@@ -10,6 +10,8 @@ The checkout lives at `C:\dev\OrderForge`, outside `C:\xampp\htdocs`. Apache ser
 
 The verified XAMPP environment uses PHP 8.5.13, Apache 2.4.71, MariaDB 10.11.19, and Git 2.56.1.
 
+For a second Windows laptop, follow the [laptop setup guide](docs/LAPTOP_SETUP.md). It covers cloning, the interactive `bin/setup-laptop.ps1` installer, the Apache and hosts steps, and offline verification. Use the [final audit checklist](docs/FINAL_AUDIT.md) for demonstration sign-off.
+
 ### Provision a new NovaCraft demonstration database
 
 With XAMPP MariaDB running, open PowerShell in `C:\dev\OrderForge`. Enter your **existing MariaDB administrator** credentials in the local prompt. The installer checks that the database, account, and private config are absent. It creates `orderforge_db`, installs the schema and fixtures, generates a random application password, and stores it in ignored `config/local.php`. The local application account receives SELECT, INSERT, UPDATE and DELETE only.

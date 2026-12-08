@@ -39,10 +39,12 @@ try {
     if ($database.WaitForExit(1600)) { throw 'Isolated MariaDB exited.' }
     Invoke-Php tests/provision.php $dbPort
     $suiteConfig = $env:ORDERFORGE_CONFIG
-    $env:ORDERFORGE_CONFIG = Join-Path $run 'permanent-path-test.php'
-    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:ORDERFORGE_TEST_ROOT)) |
-        & $php bin/install.php provision root $dbPort
-    if ($LASTEXITCODE -ne 0) { throw 'Permanent provision command failed on the isolated instance.' }
+    $laptopCopy = Join-Path $run 'laptop'
+    New-Item -ItemType Directory -Path $laptopCopy,(Join-Path $laptopCopy 'config') -Force | Out-Null
+    Copy-Item -LiteralPath @('app','bin','database','public') -Destination $laptopCopy -Recurse
+    Remove-Item Env:ORDERFORGE_CONFIG
+    & (Join-Path $PSScriptRoot 'verify-laptop.ps1') -Copy $laptopCopy -Port $dbPort
+    $env:ORDERFORGE_CONFIG = Join-Path $laptopCopy 'config/local.php'
     Invoke-Php tests/check-provision.php
     $env:ORDERFORGE_CONFIG = $suiteConfig
     Invoke-Php bin/install.php demo
