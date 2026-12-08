@@ -1,9 +1,16 @@
 'use strict';
 
 const stage = document.querySelector('#stage');
+const toggle = document.querySelector('#scene-toggle');
 const desktop = window.matchMedia('(min-width: 851px) and (prefers-reduced-motion: no-preference)');
 let stopScene;
 let loading = false;
+let preferStatic = false;
+try {
+    preferStatic = sessionStorage.getItem('orderforge-static-view') === 'yes';
+} catch {
+    // The choice still works for the current page when storage is restricted.
+}
 
 function loadScript(path) {
     return new Promise((resolve, reject) => {
@@ -19,6 +26,14 @@ async function enhance() {
     if (!desktop.matches) {
         stopScene?.();
         stopScene = undefined;
+        toggle.hidden = true;
+        return;
+    }
+    if (preferStatic) {
+        stopScene?.();
+        stopScene = undefined;
+        toggle.hidden = false;
+        toggle.textContent = 'Enable 3D';
         return;
     }
     if (stopScene || loading) return;
@@ -34,7 +49,11 @@ async function enhance() {
             window.Lenis || loadScript('lenis.min.js'),
         ]);
         const { mount } = await import('./landing-scene.js');
-        if (desktop.matches) stopScene = mount(stage, window.gsap, window.ScrollTrigger, window.Lenis);
+        if (desktop.matches && !preferStatic) {
+            stopScene = mount(stage, window.gsap, window.ScrollTrigger, window.Lenis);
+            toggle.textContent = 'Use static view';
+            toggle.hidden = false;
+        }
     } catch {
         stage.classList.remove('has-scene');
     } finally {
@@ -43,4 +62,13 @@ async function enhance() {
 }
 
 desktop.addEventListener('change', enhance);
+toggle.addEventListener('click', () => {
+    preferStatic = !preferStatic;
+    try {
+        sessionStorage.setItem('orderforge-static-view', preferStatic ? 'yes' : 'no');
+    } catch {
+        // The choice still applies to the current page.
+    }
+    enhance();
+});
 enhance();

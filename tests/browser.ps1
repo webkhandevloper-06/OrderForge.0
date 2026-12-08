@@ -1,14 +1,17 @@
 param(
     [Parameter(Mandatory=$true)][string]$Base,
-    [Parameter(Mandatory=$true)][string]$Scratch
+    [Parameter(Mandatory=$true)][string]$Scratch,
+    [switch]$HardwareProbe
 )
 $ErrorActionPreference = 'Stop'
 $browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 if (!(Test-Path $browser)) { $browser = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
-$profile = Join-Path $Scratch 'chromium'
-$process = Start-Process -FilePath $browser -ArgumentList @('--headless=new','--remote-debugging-port=0',
-    ('--user-data-dir="{0}"' -f $profile),'--no-first-run','--disable-background-networking',
-    '--enable-unsafe-swiftshader','--use-angle=swiftshader','about:blank') -WindowStyle Hidden -PassThru
+$profile = Join-Path $Scratch $(if ($HardwareProbe) { 'chromium-hardware' } else { 'chromium' })
+$graphicsFlags = if ($HardwareProbe) { @('--disable-software-rasterizer') } else { @('--enable-unsafe-swiftshader','--use-angle=swiftshader') }
+$arguments = @('--headless=new','--remote-debugging-port=0',
+    ('--user-data-dir="{0}"' -f $profile),'--no-first-run','--disable-background-networking','about:blank'
+    ) + $graphicsFlags
+$process = Start-Process -FilePath $browser -ArgumentList $arguments -WindowStyle Hidden -PassThru
 $socket = [Net.WebSockets.ClientWebSocket]::new()
 $nextId = 0
 $script:browserErrors = [Collections.Generic.List[string]]::new()
@@ -83,6 +86,14 @@ try {
     Send-Cdp 'Log.enable' | Out-Null
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
     Navigate '/'
+    if ($HardwareProbe) {
+        $gpu = Evaluate '(()=>{const gl=document.createElement("canvas").getContext("webgl2",{failIfMajorPerformanceCaveat:true});return gl?.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? "";})()'
+        if (!$gpu -or $gpu -match 'SwiftShader|Software|llvmpipe|Basic Render') {
+            Write-Output 'MEASURE hardware WebGL unavailable with the software rasterizer disabled'
+            return
+        }
+        Write-Output "MEASURE hardware renderer $gpu"
+    }
     Assert-Browser (Evaluate 'document.querySelector("h1").textContent === "From Order to Production." && document.querySelectorAll(".beat").length === 4') 'desktop landing and four beats'
     Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth') 'desktop landing fits viewport'
     foreach ($script in @('landing.js','app.js')) {
@@ -98,7 +109,9 @@ try {
     Wait-For 'scrollY > 400 && window.ScrollTrigger.getAll()[0].progress > 0'
     Assert-Browser (Evaluate 'document.querySelector(".visual").getBoundingClientRect().top < 100') 'workflow CTA scrolls and advances pinned scene'
     $frames = Evaluate 'new Promise(resolve=>{let count=0;const start=performance.now();const step=now=>{count++;window.scrollBy(0,4);if(now-start<1500)requestAnimationFrame(step);else resolve(Math.round(1000*count/(now-start)));};requestAnimationFrame(step);})'
-    Write-Output "MEASURE browser software-rendered scroll RAF $frames fps"
+    $mode = if ($HardwareProbe) { 'hardware' } else { 'software' }
+    Write-Output "MEASURE browser $mode scroll RAF $frames fps"
+    if ($HardwareProbe) { return }
     Evaluate 'document.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext(); true' | Out-Null
     Wait-For '!document.querySelector("#stage").classList.contains("has-scene")'
     Assert-Browser (Evaluate 'getComputedStyle(document.querySelector(".fallback-machine")).visibility === "visible"') 'WebGL context loss shows static fallback'
@@ -106,6 +119,14 @@ try {
     Navigate '/'
     Assert-Browser (Evaluate '!document.querySelector("canvas") && !window.gsap && matchMedia("(prefers-reduced-motion: reduce)").matches') 'reduced motion skips WebGL and animation libraries'
     Send-Cdp 'Emulation.setEmulatedMedia' @{features=@()} | Out-Null
+    Navigate '/'
+    Wait-For 'document.querySelector("#stage").classList.contains("has-scene")'
+    Evaluate 'document.querySelector("#scene-toggle").click();true' | Out-Null
+    Assert-Browser (Evaluate '!document.querySelector("canvas") && document.querySelector("#scene-toggle").textContent === "Enable 3D"') 'manual lightweight switch stops the renderer'
+    Navigate '/'
+    Assert-Browser (Evaluate '!document.querySelector("canvas") && !window.gsap') 'manual lightweight mode survives reload'
+    Evaluate 'document.querySelector("#scene-toggle").click();true' | Out-Null
+    Wait-For 'document.querySelector("#stage").classList.contains("has-scene")'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=390;height=844;deviceScaleFactor=1;mobile=$true} | Out-Null
     Navigate '/'
     Assert-Browser (Evaluate '!document.querySelector("canvas") && document.documentElement.scrollWidth <= innerWidth && document.querySelector(".site-header nav").offsetHeight > 0') 'mobile static landing and navigation'
@@ -115,7 +136,7 @@ try {
     $password = ConvertTo-Json $env:ORDERFORGE_TEST_PASSWORD -Compress
     Evaluate "document.querySelector('[name=username]').value='test_admin';document.querySelector('[name=password]').value=$password;document.querySelector('.login-form button').click();true" | Out-Null
     Wait-For 'location.search === "?page=dashboard" && document.querySelector(".metrics")'
-    Assert-Browser (Evaluate 'document.body.textContent.includes("9750.00") && document.documentElement.scrollWidth <= innerWidth') 'mobile dashboard populated from database'
+    Assert-Browser (Evaluate 'document.body.textContent.includes("169100.00") && document.documentElement.scrollWidth <= innerWidth') 'mobile dashboard populated from database'
     Assert-Browser (Evaluate 'document.querySelector(".menu-toggle").click();document.querySelector(".sidebar").classList.contains("open")') 'mobile sidebar toggle'
     $links = Evaluate 'Array.from(document.querySelectorAll(".sidebar nav a"),link=>link.search)'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
@@ -130,9 +151,11 @@ try {
     Assert-Browser (Evaluate 'document.querySelector("#order-total").value !== "INR 0.00" && document.querySelector(".line-preview").textContent.includes("produce")') 'live preview arithmetic and AJAX'
     Navigate '/?page=catalogue-xml'
     Assert-Browser (Evaluate 'document.documentElement.tagName === "catalogue" && getComputedStyle(document.documentElement).display === "block"') 'catalogue XML stylesheet applied'
-    Navigate '/?page=invoice&id=1'
+    Navigate '/?page=reports'
+    $invoice = Evaluate 'document.querySelector("[data-filter] a[href*=\"page=invoice\"]").search'
+    Navigate "/$invoice"
     Send-Cdp 'Emulation.setEmulatedMedia' @{media='print'} | Out-Null
-    Assert-Browser (Evaluate 'getComputedStyle(document.querySelector(".sidebar")).display === "none" && document.querySelector(".invoice-total").textContent.includes("9750.00")') 'print stylesheet and invoice total'
+    Assert-Browser (Evaluate 'getComputedStyle(document.querySelector(".sidebar")).display === "none" && document.querySelector(".invoice-total").textContent.includes("120000.00")') 'print stylesheet and invoice total'
     $pdf = Send-Cdp 'Page.printToPDF'
     Assert-Browser ($pdf.data.StartsWith('JVBERi0')) 'invoice rendered as PDF'
     Assert-Browser ($script:browserErrors.Count -eq 0) ('no browser console errors: '+($script:browserErrors -join ' | '))

@@ -38,6 +38,13 @@ try {
     ) -WindowStyle Hidden -PassThru
     if ($database.WaitForExit(1600)) { throw 'Isolated MariaDB exited.' }
     Invoke-Php tests/provision.php $dbPort
+    $suiteConfig = $env:ORDERFORGE_CONFIG
+    $env:ORDERFORGE_CONFIG = Join-Path $run 'permanent-path-test.php'
+    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:ORDERFORGE_TEST_ROOT)) |
+        & $php bin/install.php provision root $dbPort
+    if ($LASTEXITCODE -ne 0) { throw 'Permanent provision command failed on the isolated instance.' }
+    Invoke-Php tests/check-provision.php
+    $env:ORDERFORGE_CONFIG = $suiteConfig
     Invoke-Php bin/install.php demo
     Invoke-Php bin/install.php upgrade
     foreach ($role in @('admin','staff')) {
@@ -50,7 +57,10 @@ try {
     ) -WorkingDirectory $project -RedirectStandardError (Join-Path $run 'http.log') -WindowStyle Hidden -PassThru
     if ($web.WaitForExit(500)) { throw 'The loopback PHP test server exited.' }
     Invoke-Php tests/integration.php "http://127.0.0.1:$webPort"
-    if ($Browser) { & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run }
+    if ($Browser) {
+        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run
+        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run -HardwareProbe
+    }
 } finally {
     foreach ($process in @($web,$database)) {
         if ($process -and !$process.HasExited) {

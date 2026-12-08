@@ -66,8 +66,10 @@ if ($page === 'login'): ?>
     <?php if ($page === 'dashboard'): ?>
     <div class="overview-grid">
         <section class="panel"><div class="panel-heading"><h2>Low-stock alerts</h2><a href="<?= url('inventory') ?>">Inventory</a></div>
-        <p class="muted">Products with five or fewer units available.</p>
-        <?php table(['SKU','Product','Available'],array_map(fn ($row)=>[e($row['sku']),e($row['name']),e($row['available'])],$overview['stock'])); ?></section>
+        <p class="muted">Products at or below their reorder level.</p>
+        <?php table(['SKU','Product','Available','Reorder level'],array_map(fn ($row)=>[
+            e($row['sku']),e($row['name']),e($row['available'].' '.$row['stock_unit']),e($row['reorder_level'])
+        ],$overview['stock'])); ?></section>
         <section class="panel"><div class="panel-heading"><h2>Delivery deadlines</h2><a href="<?= url('orders') ?>">Orders</a></div>
         <?php table(['Order','Customer','Due'],array_map(fn ($row)=>[
             '<a href="'.url('order',['id'=>$row['id']]).'">#'.e($row['id']).'</a>',e($row['name']),
@@ -109,11 +111,12 @@ if ($page === 'login'): ?>
     <?php foreach ($fields as $key=>$label): $value=$record[$key] ?? ''; ?>
     <label><?= e($label) ?>
         <?php if ($key === 'category_id'): ?><select name="<?= e($key) ?>" required><?php options($db->rows('SELECT * FROM categories ORDER BY name'),'name',$value); ?></select>
-        <?php else: ?><input required name="<?= e($key) ?>" value="<?= e($key === 'price_cents' && $id ? decimal((int) $value) : $value) ?>"
+        <?php elseif ($key === 'reorder_level'): ?><input required name="reorder_level" type="number" min="0" max="1000000" value="<?= e($record[$key] ?? 5) ?>">
+        <?php else: ?><input <?= $key === 'description' ? '' : 'required' ?> name="<?= e($key) ?>" value="<?= e($key === 'price_cents' && $id ? decimal((int) $value) : ($key === 'stock_unit' && !$id ? 'piece' : $value)) ?>"
             type="<?= $key === 'email' ? 'email' : ($key === 'phone' ? 'tel' : 'text') ?>"
             <?= $key === 'price_cents' ? 'inputmode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,2})?"' : '' ?>
             <?= $key === 'sku' ? 'data-sku maxlength="40"' : '' ?> <?= $key === 'phone' ? 'data-phone' : '' ?>
-            maxlength="<?= match($key){'sku'=>40,'phone'=>30,'email'=>254,'address'=>255,'unit'=>24,'price_cents'=>9,default=>$page==='categories'?100:140} ?>">
+            maxlength="<?= match($key){'sku'=>40,'phone'=>30,'email'=>254,'address','description'=>255,'unit','stock_unit'=>24,'price_cents'=>9,default=>$page==='categories'?100:140} ?>">
         <?php endif ?>
     </label>
     <?php endforeach ?><div class="form-actions"><button name="action" value="save">Save record</button><?php if ($id): ?><a class="button secondary" href="<?= url($page) ?>">Cancel edit</a><?php endif ?></div>

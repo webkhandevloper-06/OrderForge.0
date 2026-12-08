@@ -16,8 +16,8 @@ final class Reports
                 (SELECT COUNT(*) FROM orders WHERE status='ready') AS ready,
                 (SELECT COALESCE(SUM(required_qty-completed_qty),0) FROM production_tasks WHERE status IN ('pending','in_progress')) AS production,
                 (SELECT visits FROM page_visits WHERE page='dashboard') AS visits"),
-            'stock' => $this->db->rows('SELECT sku,name,physical-reserved AS available FROM products
-                WHERE physical-reserved <= 5 ORDER BY available,name LIMIT 6'),
+            'stock' => $this->db->rows('SELECT sku,name,stock_unit,reorder_level,physical-reserved AS available FROM products
+                WHERE physical-reserved <= reorder_level ORDER BY available,name LIMIT 6'),
             'deadlines' => $this->db->rows("SELECT o.id,c.name,o.delivery_date,o.status,o.delivery_date<CURRENT_DATE AS overdue
                 FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status IN ('production','ready')
                 AND o.delivery_date IS NOT NULL ORDER BY o.delivery_date,o.id LIMIT 6"),
@@ -55,7 +55,8 @@ final class Reports
     public function xml(string $kind): never
     {
         $data = $kind === 'catalogue'
-            ? $this->db->rows('SELECT p.sku,p.name,c.name AS category,p.price_cents FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.name')
+            ? $this->db->rows('SELECT p.sku,p.name,c.name AS category,p.description,p.stock_unit,p.price_cents
+                FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.name')
             : array_map(null,...array_values($this->sales()));
         $xml = new XMLWriter();
         $xml->openMemory();

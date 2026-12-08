@@ -2,25 +2,25 @@
 declare(strict_types=1);
 
 require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/DemoFixtures.php';
+require dirname(__DIR__).'/app/Installation.php';
 if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 try {
-    $pdo = Database::connect();
     $mode = $argv[1] ?? 'schema';
-    if (in_array($mode,['schema','demo','upgrade'],true)) {
-        if ($mode !== 'upgrade') {
-            $pdo->exec(file_get_contents(dirname(__DIR__).'/database/schema.sql'));
+    if ($mode === 'provision') {
+        $input = stream_get_contents(STDIN);
+        $password = base64_decode(trim($input),true);
+        if ($input === '' || $password === false) {
+            throw new DomainException('Supply the administrator credential on standard input using the README procedure.');
         }
-        $pdo->exec(file_get_contents(dirname(__DIR__).'/database/migrations/001-order-workflow.sql'));
+        Installation::provision($argv[2] ?? '',$password,whole($argv[3] ?? 3306,1,65535));
+    } elseif (in_array($mode,['schema','demo','upgrade'],true)) {
+        $pdo = Database::connect();
+        Installation::schema($pdo,$mode === 'upgrade');
         if ($mode === 'demo') {
-            $db = new Database($pdo);
-            $db->transaction(function () use ($db) {
-                if ((int) $db->query('SELECT COUNT(*) FROM products')->fetchColumn() !== 0) {
-                    throw new DomainException('Demo seed requires an empty product catalogue.');
-                }
-                $db->pdo->exec(file_get_contents(dirname(__DIR__).'/database/seed.sql'));
-            });
+            DemoFixtures::install(new Database($pdo));
         }
     } elseif ($mode === 'user') {
         [$username,$role] = [$argv[2] ?? '',$argv[3] ?? 'admin'];
@@ -32,10 +32,10 @@ try {
         if (strlen($password) < 12 || strlen($password) > 72 || str_contains($password,"\0")) {
             throw new DomainException('Supply a password of 12 to 72 bytes on standard input.');
         }
-        (new Database($pdo))->query('INSERT INTO users (username,password_hash,role) VALUES (?,?,?)',
+        (new Database(Database::connect()))->query('INSERT INTO users (username,password_hash,role) VALUES (?,?,?)',
             [$username,password_hash($password,PASSWORD_DEFAULT),$role]);
     } else {
-        throw new DomainException('Choose schema, demo, upgrade, or user.');
+        throw new DomainException('Choose provision, schema, demo, upgrade, or user.');
     }
     echo "Completed: $mode\n";
 } catch (DomainException $error) {

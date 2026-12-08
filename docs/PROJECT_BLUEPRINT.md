@@ -7,7 +7,7 @@
 - Department: Computer Science and Engineering, Semester V
 - Course: BCSL504 - Web Technology Laboratory
 
-OrderForge supports local small-scale manufacturers and wholesalers. The demonstration catalogue models festive decoration products.
+OrderForge supports local small-scale manufacturers and wholesalers. NovaCraft Furniture is the fictional Bengaluru business used for the demonstration.
 
 | Area | Implemented workflow |
 | --- | --- |

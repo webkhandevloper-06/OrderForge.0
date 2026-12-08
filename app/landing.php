@@ -14,6 +14,7 @@
 <header class="site-header">
     <a class="wordmark" href="/" aria-label="OrderForge home"><span class="mark" aria-hidden="true"><b></b><b></b><b></b></span>OrderForge</a>
     <nav aria-label="Workflow sections"><a href="#inventory">Inventory</a><a href="#production">Production</a><a href="#workflow">Workflow</a></nav>
+    <button type="button" class="scene-toggle" id="scene-toggle" hidden>Use static view</button>
     <a class="cta cta-outline" href="<?= url('login') ?>">Log in <span aria-hidden="true">&nearr;</span></a>
 </header>
 <main id="main">
@@ -49,7 +50,7 @@
                 <h2>Every Unit <em>Accounted For.</em></h2>
                 <p class="intro">See what is on hand, what is committed and what is available to promise. Reservations keep the same stock from being allocated to two customers.</p>
                 <div class="example">
-                    <p>Illustrative stock calculation</p>
+                    <p>Illustrative stock calculation &middot; Wooden Chair</p>
                     <dl><div><dt>Physical</dt><dd>50 <small>units</small></dd></div><div><dt>Reserved</dt><dd>20 <small>units</small></dd></div><div><dt>Available</dt><dd>30 <small>units</small></dd></div></dl>
                 </div>
             </div>
@@ -60,7 +61,7 @@
                 <h2>Turn Demand <em>Into Action.</em></h2>
                 <p class="intro">Reserve available units and create production tasks for the shortfall. Estimate raw materials and record progress as finished units come off the line.</p>
                 <div class="example">
-                    <p>Illustrative production calculation</p>
+                    <p>Illustrative production calculation &middot; Wooden Chair</p>
                     <dl><div><dt>Demand</dt><dd>100 <small>units</small></dd></div><div><dt>Available</dt><dd>30 <small>units</small></dd></div><div><dt>To produce</dt><dd>70 <small>units</small></dd></div></dl>
                 </div>
             </div>

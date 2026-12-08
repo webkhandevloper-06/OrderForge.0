@@ -12,3 +12,4 @@
 - **Can the landing page open when MariaDB is offline?** The public route renders the template before session creation or database connection. The protected workspace still needs MariaDB.
 - **How is repeated confirmation handled?** The form gives each submission a token. The database enforces that the same actor can use it only once, and a retry returns the existing order ID.
 - **How does the spatial scene stay optional?** Mobile and reduced-motion visitors receive the CSS assembly. When supported, scroll progress drives the Three.js camera and stations through ScrollTrigger with Lenis. The story and links are regular HTML.
+- **How do you reproduce the chair example?** The fictional NovaCraft seed creates a valid order reserving 20 of 50 Wooden Chairs. A new order for 100 reserves 30, plans 70, and generates an INR 120,000 invoice at dispatch.

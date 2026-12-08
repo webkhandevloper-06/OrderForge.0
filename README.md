@@ -10,45 +10,57 @@ The checkout lives at `C:\dev\OrderForge`, outside `C:\xampp\htdocs`. Apache ser
 
 The verified XAMPP environment uses PHP 8.5.13, Apache 2.4.71, MariaDB 10.11.19, and Git 2.56.1.
 
-### Install the application database
+### Provision a new NovaCraft demonstration database
 
-1. Connect to MariaDB using your existing database administrator account. Use the password prompt or phpMyAdmin. Run the following SQL after replacing the password placeholder with your own strong password. Run this setup against a new OrderForge database.
+With XAMPP MariaDB running, open PowerShell in `C:\dev\OrderForge`. Enter your **existing MariaDB administrator** credentials in the local prompt. The installer checks that the database, account, and private config are absent. It creates `orderforge_db`, installs the schema and fixtures, generates a random application password, and stores it in ignored `config/local.php`. The local application account receives SELECT, INSERT, UPDATE and DELETE only.
 
-   ```sql
-   CREATE DATABASE orderforge_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'orderforge_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_YOUR_OWN_PASSWORD';
-   GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
-     ON orderforge_db.* TO 'orderforge_app'@'127.0.0.1';
-   ```
+```powershell
+Set-Location C:\dev\OrderForge
+$dbAdmin = Get-Credential -UserName 'root' -Message 'Existing MariaDB administrator credentials'
+if ($null -eq $dbAdmin) { throw 'MariaDB credential prompt cancelled.' }
+try {
+    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dbAdmin.GetNetworkCredential().Password)) |
+        & C:\xampp\php\php.exe bin/install.php provision $dbAdmin.UserName
+    if ($LASTEXITCODE -ne 0) { throw 'OrderForge provisioning did not complete.' }
+} finally {
+    Remove-Variable dbAdmin
+}
+```
 
-2. Copy `config/database.example.php` to `config/local.php` and enter the actual database settings. Git ignores this local file.
+Use your real MariaDB administrator username if it differs. The prompt passes the password directly to PHP without displaying it. Do not run the base64 expression by itself. If provisioning reports an existing database or account, leave it intact. A partially completed installation may also leave database objects for the administrator to inspect.
 
-3. From `C:\dev\OrderForge`, install tables and fictional demo catalogue, customers and recipes. Use `schema` instead of `demo` for empty business records.
+For a database already created and configured privately, `& C:\xampp\php\php.exe bin/install.php demo` installs NovaCraft fixtures only into an empty business database with default settings. This mode needs schema privileges. Use `schema` for an empty install, or run `& C:\xampp\php\php.exe bin/install.php upgrade` with a separately configured installer account for an existing installation. Back up an existing database before upgrading. The upgrade adds missing schema fields and preserves its records. See [database details](docs/DATABASE.md).
 
-   ```powershell
-   & C:\xampp\php\php.exe bin/install.php demo
-   ```
+### Initialize the OrderForge administrator
 
-4. Create the first administrator. The credential dialog keeps the password out of command history. The installer reads it from standard input and stores a hash. Use a password between 12 and 72 bytes.
+After database provisioning, create the separate application login. Use a password of 12 to 72 ASCII bytes in Windows PowerShell. This password is hashed before storage.
 
-   ```powershell
-   $credential = Get-Credential -UserName 'orderforge_admin' -Message 'Choose the new OrderForge administrator password'
-   $credential.GetNetworkCredential().Password | & C:\xampp\php\php.exe bin/install.php user orderforge_admin admin
-   Remove-Variable credential
-   ```
+```powershell
+$credential = Get-Credential -UserName 'orderforge_admin' -Message 'Choose the new OrderForge administrator password'
+if ($null -eq $credential) { throw 'OrderForge credential prompt cancelled.' }
+try {
+    $credential.GetNetworkCredential().Password |
+        & C:\xampp\php\php.exe bin/install.php user orderforge_admin admin
+    if ($LASTEXITCODE -ne 0) { throw 'OrderForge administrator creation did not complete.' }
+} finally {
+    Remove-Variable credential
+}
+```
 
-   To add a staff account, choose a new username and password and use `staff` as the last installer argument. Use ASCII passwords with Windows PowerShell's default pipeline encoding.
+For staff, use a new username and `staff` in place of the final role argument. Open the [landing page](http://orderforge.test/), [sign in](http://orderforge.test/?page=login), and verify the [dashboard](http://orderforge.test/?page=dashboard). NovaCraft starts with 50 Wooden Chairs in stock and an existing order reserving 20. Follow the [demo guide](docs/DEMO_GUIDE.md) to complete the scenario.
 
-5. Once the schema is installed, remove schema-management privileges from the application account as the database administrator.
+### Enable the local hostname when Apache is already configured
 
-   ```sql
-   REVOKE CREATE, ALTER, INDEX, REFERENCES
-     ON orderforge_db.* FROM 'orderforge_app'@'127.0.0.1';
-   ```
+Open PowerShell **as Administrator**. Back up the hosts file with a unique suffix, then open it in Notepad.
 
-6. Open [the landing page](http://orderforge.test/), then [sign in](http://orderforge.test/?page=login) to reach the [dashboard](http://orderforge.test/?page=dashboard). Demo products begin with zero physical stock. Follow the [demo guide](docs/DEMO_GUIDE.md) to add opening stock and run an order through production and billing.
+```powershell
+$hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+Copy-Item -LiteralPath $hostsPath -Destination ($hostsPath + '.orderforge-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.bak') -ErrorAction Stop
+notepad.exe $hostsPath
+```
 
-For an existing OrderForge database, back it up and run `& C:\xampp\php\php.exe bin/install.php upgrade` with an installer account. This adds optional delivery dates and duplicate confirmation protection without reseeding existing records. See [database setup and privileges](docs/DATABASE.md).
+In Notepad, add `127.0.0.1 orderforge.test` on its own line if it is missing. Save and close the editor, then run `ipconfig /flushdns` and open the landing URL. Use the Apache instructions below only for a machine without the virtual host already configured.
+
 
 ### Configure XAMPP on Windows if Phase 0 has not been applied
 

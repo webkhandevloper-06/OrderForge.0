@@ -5,7 +5,8 @@ final class Catalogue
 {
     public const TABLES = [
         'categories'=>['name'=>'Name'],
-        'products'=>['category_id'=>'Category','sku'=>'SKU','name'=>'Name','price_cents'=>'Unit price (INR)'],
+        'products'=>['category_id'=>'Category','sku'=>'SKU','name'=>'Name','description'=>'Description',
+            'stock_unit'=>'Stock unit','reorder_level'=>'Reorder level','price_cents'=>'Unit price (INR)'],
         'customers'=>['name'=>'Name','email'=>'Email','phone'=>'Phone','address'=>'Address'],
         'materials'=>['name'=>'Material','unit'=>'Unit'],
     ];
@@ -19,7 +20,7 @@ final class Catalogue
         }
         if ($table === 'products') {
             return $this->db->rows("SELECT p.*,c.name AS category_name FROM products p
-                JOIN categories c ON c.id=p.category_id WHERE LOCATE(?,CONCAT_WS(' ',p.name,p.sku,c.name))>0
+                JOIN categories c ON c.id=p.category_id WHERE LOCATE(?,CONCAT_WS(' ',p.name,p.sku,p.description,c.name))>0
                 ORDER BY p.name",[$term]);
         }
         $columns = match ($table) {'customers'=>"CONCAT_WS(' ',name,email,phone,address)",'materials'=>"CONCAT_WS(' ',name,unit)",default=>'name'};
@@ -66,6 +67,9 @@ final class Catalogue
         return match ($key) {
             'category_id' => whole($_POST[$key] ?? null),
             'price_cents' => amount(field($key,10)),
+            'description' => field($key,255,true),
+            'stock_unit' => field($key,24,true) ?: 'piece',
+            'reorder_level' => whole($_POST[$key] ?? 5,0,1000000),
             'sku' => $this->pattern(strtoupper(field($key,40)), '/\A[A-Z0-9][A-Z0-9._-]*\z/', 'Enter a valid SKU.'),
             'email' => filter_var(field($key,254),FILTER_VALIDATE_EMAIL) ?: throw new DomainException('Enter a valid email.'),
             'phone' => $this->pattern(field($key,30), '/\A[+0-9][0-9 ()-]{5,29}\z/', 'Enter a valid phone number.'),

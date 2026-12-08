@@ -11,3 +11,10 @@
 - Chromium checks passed for desktop WebGL and scrolling, mobile and reduced-motion fallback, authentication, navigation, live order form, styled XML and PDF output. JavaScript parsed and the console showed no errors. Instrumented headless software scroll measured 8 fps after scene optimization. Hardware performance remains unmeasured.
 - Apache served the landing and module assets using a hostname override. The configured virtual host still needs the Windows hosts entry for normal resolution and private MariaDB settings for permanent access to login and dashboard. The isolated tests generated and removed their own credentials and data.
 - Application and test milestone committed locally as 3f9b790. The final isolated HTTP rerun also verified that the schema upgrade can be run again after demo installation.
+
+## NovaCraft final acceptance
+
+- Replaced the demo records with NovaCraft Furniture in Bengaluru. The fixture includes 15 exact product price and stock pairs, six categories, ten fictional customers, nine raw materials, three prior sales, one partial cabinet task, and a valid 20-chair reservation. Existing business databases are protected from demo reseeding.
+- Added and tested the local permanent-provisioning command on an isolated MariaDB server. It generates private configuration and a DML-only runtime account. The running XAMPP MariaDB instance still requires the user's administrator credential prompt. Its login and dashboard remain blocked until that setup completes.
+- The fresh isolated seed, schema upgrade, acceptance scenario, PHP lint, browser JavaScript parsing and browser checks passed. The chair order reserved 30, planned and produced 70, dispatched 100, and invoiced INR 120,000. The original 20 chairs remained reserved.
+- Chromium passed desktop and mobile checks, reduced motion, manual static mode, WebGL fallback, same-origin assets, XML styles and printing to PDF. The hardware probe measured 60 fps on AMD Radeon RX Vega 11 during the scroll sample. Software rendering measured 6 fps.

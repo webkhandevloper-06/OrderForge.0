@@ -17,7 +17,7 @@
 | PHP visitor counter | public/index.php upserts page_visits. app/Reports.php::overview() retrieves the count. | Reload Overview and check that Overview visits increases. |
 | OOP PHP and PDO | app/Database.php::connect()/query(), app/Catalogue.php, app/Orders.php and app/Reports.php. | Trace a product save to the prepared PDO statement. |
 | Sessions, roles and CSRF | public/index.php initializes and validates sessions. app/actions.php verifies password hashes, regenerates the session and enforces roles. | Sign in as staff and verify that administrator settings are blocked. |
-| Matrix multiplication | app/Orders.php::materials() multiplies remaining production quantities by the recipe matrix via app/Matrix.php::multiply(). | For 70 remaining garlands, verify 87.500 m of foil. |
+| Matrix multiplication | app/Orders.php::materials() multiplies remaining production quantities by the recipe matrix via app/Matrix.php::multiply(). | For 70 remaining Wooden Chairs, verify 1.260 m3 of wood and 840 screws. |
 | Matrix addition and transpose | app/Reports.php::sales() adds half-month matrices and transposes the result to monthly count and revenue series via app/Matrix.php. | Dispatch an order and verify revenue on Sales reports and Sales XML. |
 | Database insert, retrieve, update, delete and search | app/Catalogue.php::save()/search(), app/views.php catalogue screens, app/Database.php::query(). | Create a category, submit a Search, edit it and delete it while unlinked. |
 | Relational data | database/schema.sql links customers, orders, products, production tasks and invoices. app/Orders.php preserves these links transactionally. | Follow an order through production to its invoice. |

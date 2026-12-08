@@ -9,7 +9,11 @@ final class Database
         if (!is_file($path)) {
             throw new RuntimeException('Database configuration is missing.');
         }
-        $config = require $path;
+        return self::fromConfig(require $path);
+    }
+
+    public static function fromConfig(array $config): PDO
+    {
         return new PDO(
             sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['host'], $config['port'], $config['database']),
             $config['username'],
@@ -45,13 +49,18 @@ final class Database
 
     public function transaction(callable $operation): mixed
     {
+        if ($this->pdo->inTransaction()) {
+            return $operation();
+        }
         $this->pdo->beginTransaction();
         try {
             $result = $operation();
             $this->pdo->commit();
             return $result;
         } catch (Throwable $error) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $error;
         }
     }

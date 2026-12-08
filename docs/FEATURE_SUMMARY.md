@@ -22,7 +22,7 @@ Customers have many orders. Orders have several product lines and a shortage lin
 
 ## Verification and demonstration
 
-The isolated HTTP/database suite verifies authentication, role checks, CRUD, search, stock reservation and cancellation, the 50/20/100 manufacturing scenario, exact invoice totals, competing orders, duplicate confirmation and XML. See [test cases](TEST_CASES.md) for actual browser and performance results and the [demo guide](DEMO_GUIDE.md) for the presentation sequence.
+The NovaCraft Furniture fixture includes 15 products across six categories, ten fictional customers, nine materials, three past invoices, a cabinet task in progress and a ready order reserving 20 Wooden Chairs. The isolated suite verifies authentication, CRUD, the 50/20/100 chair workflow, INR 120,000 billing, competing orders, duplicate confirmation and XML. See [test cases](TEST_CASES.md) and the [demo guide](DEMO_GUIDE.md).
 
 ## Future enhancements
 

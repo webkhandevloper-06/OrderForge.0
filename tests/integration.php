@@ -24,6 +24,25 @@ $db = new Database(Database::connect());
 if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'orderforge_verify') {
     throw new RuntimeException('Integration checks require the isolated orderforge_verify database.');
 }
+$products = $db->rows('SELECT sku,price_cents,physical,description,stock_unit,reorder_level FROM products ORDER BY sku');
+$stockFixture = [50,25,18,15,10,30,80,40,12,20,35,60,25,15,20];
+$priceFixture = [1200,3500,5500,4200,8500,3800,650,1800,6500,2200,2500,950,3200,4500,5800];
+check(array_column($products,'physical') === $stockFixture &&
+    array_column($products,'price_cents') === array_map(fn ($price)=>$price*100,$priceFixture) &&
+    array_column($products,'sku') === array_map(fn ($number)=>sprintf('NCF-%03d',$number),range(1,15)) &&
+    count(array_filter($products,fn ($product)=>$product['description'] && $product['stock_unit']==='piece' && $product['reorder_level']>0)) === 15,
+    'exact 15-product NovaCraft catalogue, prices, stock and metadata');
+check((int) $db->query('SELECT COUNT(*) FROM categories')->fetchColumn() === 6 &&
+    (int) $db->query("SELECT COUNT(*) FROM customers WHERE email LIKE '%@example.com'")->fetchColumn() === 10 &&
+    (int) $db->query('SELECT COUNT(*) FROM materials')->fetchColumn() === 9,'demo category, customer and materials counts');
+check((int) $db->query('SELECT SUM(total_cents) FROM invoices')->fetchColumn() === 4910000 &&
+    (int) $db->query('SELECT COUNT(DISTINCT DATE_FORMAT(issued_at,\'%Y-%m\')) FROM invoices')->fetchColumn() === 3 &&
+    (int) $db->query("SELECT COUNT(*) FROM production_tasks WHERE status='in_progress' AND completed_qty=2")->fetchColumn() === 1,
+    'demo sales history and partially completed cabinet task');
+check(!(int) $db->query('SELECT COUNT(*) FROM products p WHERE physical<>(SELECT COALESCE(SUM(physical_delta),0) FROM stock_movements s WHERE s.product_id=p.id)
+    OR reserved<>(SELECT COALESCE(SUM(reserved_delta),0) FROM stock_movements s WHERE s.product_id=p.id)
+    OR reserved<>(SELECT COALESCE(SUM(i.reserved),0) FROM order_items i WHERE i.product_id=p.id)')->fetchColumn(),
+    'demo stock ledger and reservations reconcile');
 
 final class Browser
 {
@@ -103,38 +122,41 @@ check($admin->post('categories','save',['table'=>'categories','name'=>'<Demo>'])
 $category = (int) $db->one("SELECT id FROM categories WHERE name='<Demo>'")['id'];
 check($admin->request('categories') === 200 && str_contains($admin->body,'&lt;Demo&gt;'),'HTML escaping and category retrieval');
 check($admin->request('categories&q=Demo') === 200 && str_contains($admin->body,'&lt;Demo&gt;') &&
-    !str_contains($admin->body,'Garlands'),'prepared database search');
+    !str_contains($admin->body,'Home Furniture'),'prepared database search');
 check($admin->post('categories','save',['table'=>'categories','id'=>$category,'name'=>'Demo revised']) === 303,'category update');
 check($admin->post('categories','delete',['table'=>'categories','id'=>$category]) === 303 &&
     !$db->query('SELECT id FROM categories WHERE id=?',[$category])->fetch(),'category delete');
 $customer = (int) $db->one('SELECT id FROM customers ORDER BY id LIMIT 1')['id'];
-$product = (int) $db->one("SELECT id FROM products WHERE sku='GAR-001'")['id'];
-$second = (int) $db->one("SELECT id FROM products WHERE sku='BUN-001'")['id'];
+$product = (int) $db->one("SELECT id FROM products WHERE sku='NCF-001'")['id'];
+$second = (int) $db->one("SELECT id FROM products WHERE sku='NCF-002'")['id'];
 check($staff->post('customers','save',['table'=>'customers','name'=>'Test customer','email'=>'test@example.com','phone'=>'+91 123456789','address'=>'Test address']) === 303,'staff customer creation');
 $testCustomer = (int) $db->one("SELECT id FROM customers WHERE email='test@example.com'")['id'];
 check($staff->post('customers','save',['table'=>'customers','id'=>$testCustomer,'name'=>'Test customer revised','email'=>'test@example.com','phone'=>'+91 123456789','address'=>'Test address']) === 303 &&
     $db->one('SELECT name FROM customers WHERE id=?',[$testCustomer])['name'] === 'Test customer revised','customer update');
 check($admin->post('customers','delete',['table'=>'customers','id'=>$testCustomer]) === 303,'customer deletion');
-$seedCategory = (int) $db->one("SELECT id FROM categories WHERE name='Garlands'")['id'];
-check($admin->post('products','save',['table'=>'products','category_id'=>$seedCategory,'sku'=>'TEST-1','name'=>'Foil & paper','price_cents'=>'12.34']) === 303,'product creation');
+$seedCategory = (int) $db->one("SELECT id FROM categories WHERE name='Home Furniture'")['id'];
+check($admin->post('products','save',['table'=>'products','category_id'=>$seedCategory,'sku'=>'TEST-1','name'=>'Wood & steel','price_cents'=>'12.34']) === 303,'product creation');
 $testProduct = (int) $db->one("SELECT id FROM products WHERE sku='TEST-1'")['id'];
-check($admin->post('products','save',['table'=>'products','id'=>$testProduct,'category_id'=>$seedCategory,'sku'=>'TEST-1','name'=>'Foil & paper','price_cents'=>'12.35']) === 303 &&
+check($admin->post('products','save',['table'=>'products','id'=>$testProduct,'category_id'=>$seedCategory,'sku'=>'TEST-1','name'=>'Wood & steel','price_cents'=>'12.35',
+    'description'=>'Test furniture','stock_unit'=>'set','reorder_level'=>8]) === 303 &&
     (int) $db->one('SELECT price_cents FROM products WHERE id=?',[$testProduct])['price_cents'] === 1235,'exact product price update');
-check($admin->request('catalogue-xml') === 200 && str_contains($admin->body,'Foil &amp; paper'),'XML escapes product data');
+check($admin->request('catalogue-xml') === 200 && str_contains($admin->body,'Wood &amp; steel') &&
+    str_contains($admin->body,'<stock_unit>set</stock_unit>'),'XML escapes product data and exports the stock unit');
 check($admin->post('products','delete',['table'=>'products','id'=>$testProduct]) === 303,'unused product deletion');
-check($admin->post('settings','settings',['business_name'=>'Demo Forge','business_address'=>'Demo office']) === 303,'business settings update');
-check($admin->post('inventory','stock',['product'=>$product,'delta'=>50]) === 303,'opening stock adjustment');
+check($admin->post('settings','settings',['business_name'=>'NovaCraft Furniture','business_address'=>'Bengaluru, Karnataka']) === 303,'business settings update');
 check($staff->request('availability&id='.$product) === 200 &&
-    json_decode($staff->body,true) === ['price_cents'=>9500,'available'=>50],'authenticated live stock preview');
-check($admin->post('inventory','stock',['product'=>$second,'delta'=>3]) === 303,'second product adjustment');
+    json_decode($staff->body,true) === ['price_cents'=>120000,'available'=>30],'authenticated live stock preview');
+check($admin->post('inventory','stock',['product'=>$second,'delta'=>3]) === 303,'positive stock adjustment');
 $stock = static fn () => $db->one('SELECT physical,reserved FROM products WHERE id=?',[$product]);
 $state = static fn (int $order) => $db->one('SELECT status FROM orders WHERE id=?',[$order])['status'];
 $new = static function (Browser $browser, array $items) use ($customer): int {
     check($browser->post('new-order','order',['customer'=>$customer,'products'=>array_keys($items),'quantities'=>array_values($items)]) === 303,'create order');
     return $browser->id();
 };
-$prior = $new($staff,[$product=>20]);
-$replay = ['customer'=>$customer,'products'=>[$second],'quantities'=>[1],'request_token'=>bin2hex(random_bytes(16)),'delivery_date'=>'2099-01-01'];
+$prior = (int) $db->one("SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id
+    WHERE i.product_id=? AND o.status='ready' AND i.reserved=20",[$product])['id'];
+$third = (int) $db->one("SELECT id FROM products WHERE sku='NCF-003'")['id'];
+$replay = ['customer'=>$customer,'products'=>[$second,$third],'quantities'=>[1,2],'request_token'=>bin2hex(random_bytes(16)),'delivery_date'=>'2099-01-01'];
 check($staff->post('new-order','order',$replay) === 303,'order with a delivery date');
 $replayedOrder = $staff->id();
 check($staff->post('new-order','order',$replay) === 303 && $staff->id() === $replayedOrder &&
@@ -143,11 +165,12 @@ check($staff->post('new-order','order',$replay) === 303 && $staff->id() === $rep
 check($admin->request('dashboard') === 200 && str_contains($admin->body,'2099-01-01') &&
     str_contains($admin->body,'Order status distribution'),'dashboard delivery deadline and order status');
 check($staff->post('order','cancel',['order'=>$replayedOrder]) === 303,'release dated test order stock');
-$order = $new($staff,[$product=>100,$second=>2]);
+$order = $new($staff,[$product=>100]);
 check(array_values($stock()) === [50,50] && $state($prior) === 'ready' && $state($order) === 'production','50 physical / 20 previously reserved / 30 newly reserved');
 $task = $db->one('SELECT t.* FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=?',[$order]);
 check((int) $task['required_qty'] === 70,'70 unit production requirement');
-check($admin->request('order&id='.$order) === 200 && str_contains($admin->body,'87.500'),'material estimate from matrix multiplication');
+check($admin->request('order&id='.$order) === 200 && str_contains($admin->body,'1.260') &&
+    str_contains($admin->body,'Wood'),'material estimate from matrix multiplication');
 check($admin->post('order','dispatch',['order'=>$order]) === 422,'premature dispatch blocked');
 check($admin->post('inventory','stock',['product'=>$product,'delta'=>-1]) === 422 && array_values($stock()) === [50,50],'stock below reservations blocked');
 check($admin->post('order','produce',['order'=>$order,'task'=>$task['id'],'units'=>71]) === 422,'overproduction blocked');
@@ -157,10 +180,10 @@ check($staff->post('order','produce',['order'=>$order,'task'=>$task['id'],'units
 check($staff->post('order','dispatch',['order'=>$order]) === 303,'dispatch issues invoice');
 $invoice = $staff->id();
 check(array_values($stock()) === [20,20] && $state($order) === 'dispatched','dispatch deducts physical and reserved inventory');
-check((int) $db->one('SELECT total_cents FROM invoices WHERE id=?',[$invoice])['total_cents'] === 975000 &&
-    count($db->rows('SELECT id FROM invoice_items WHERE invoice_id=?',[$invoice])) === 2,'exact multi-product invoice total and lines');
-check($admin->request('invoice&id='.$invoice) === 200 && str_contains($admin->body,'9750.00') &&
-    str_contains($admin->body,'Academic demonstration') && str_contains($admin->body,'Demo Forge'),'printable invoice and business snapshot');
+check((int) $db->one('SELECT total_cents FROM invoices WHERE id=?',[$invoice])['total_cents'] === 12000000 &&
+    count($db->rows('SELECT id FROM invoice_items WHERE invoice_id=?',[$invoice])) === 1,'100 Wooden Chairs invoice for INR 120000');
+check($admin->request('invoice&id='.$invoice) === 200 && str_contains($admin->body,'120000.00') &&
+    str_contains($admin->body,'Academic demonstration') && str_contains($admin->body,'NovaCraft Furniture'),'printable invoice and business snapshot');
 check($staff->post('order','dispatch',['order'=>$order]) === 422 && $staff->post('order','cancel',['order'=>$order]) === 422,'duplicate dispatch and dispatched cancellation blocked');
 check($staff->post('order','cancel',['order'=>$prior]) === 303 && array_values($stock()) === [20,0],'cancellation releases reservation');
 $cancel = $new($staff,[$product=>25]);
@@ -226,7 +249,7 @@ foreach (['catalogue-xml'=>'catalogue','sales-xml'=>'sales'] as $route=>$root) {
     $xml = simplexml_load_string($admin->body);
     check($xml !== false && $xml->getName() === $root && str_contains($admin->body,'xml-stylesheet'),"valid styled XML $root");
     if ($root === 'sales') {
-        check(str_contains($admin->body,'9750.00'),'sales report includes issued invoice');
+        check(str_contains($admin->body,'120000.00'),'sales report includes issued invoice');
     }
 }
 check($staff->post('login','logout') === 303 && $staff->request('dashboard') === 200 && str_contains($staff->body,'Sign in'),'logout invalidates session');
