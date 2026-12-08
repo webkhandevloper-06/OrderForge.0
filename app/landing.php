@@ -6,13 +6,14 @@
 <meta name="description" content="OrderForge connects inventory, manufacturing, customer orders and billing in a single workflow.">
 <meta name="theme-color" content="#080E19">
 <title>OrderForge | From Order to Production</title>
+<link rel="icon" href="/assets/orderforge.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/landing.css">
 <script defer src="/assets/landing.js"></script>
 </head>
 <body class="landing">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
-    <a class="wordmark" href="/" aria-label="OrderForge home"><span class="mark" aria-hidden="true"><b></b><b></b><b></b></span>OrderForge</a>
+    <a class="wordmark" href="/" aria-label="OrderForge home"><img src="/assets/orderforge.svg" width="35" height="35" alt="">OrderForge</a>
     <nav aria-label="Workflow sections"><a href="#inventory">Inventory</a><a href="#production">Production</a><a href="#workflow">Workflow</a></nav>
     <button type="button" class="scene-toggle" id="scene-toggle" hidden>Use static view</button>
     <a class="cta cta-outline" href="<?= url('login') ?>">Log in <span aria-hidden="true">&nearr;</span></a>

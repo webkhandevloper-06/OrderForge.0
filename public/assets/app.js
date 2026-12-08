@@ -7,22 +7,41 @@ if (desktopMenu) {
     desktopMenu.addEventListener('click', () => {
         const collapsed = document.body.classList.toggle('sidebar-collapsed');
         desktopMenu.setAttribute('aria-expanded', String(!collapsed));
-        desktopMenu.textContent = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        desktopMenu.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
     });
 }
 if (menu && sidebar) {
+    const overlay = document.querySelector('.nav-scrim');
+    const content = document.querySelector('#main-content');
+    const mobile = matchMedia('(max-width: 750px)');
     const setMenu = (open) => {
         sidebar.classList.toggle('open', open);
-        menu.closest('.topbar').classList.toggle('menu-open', open);
         menu.setAttribute('aria-expanded', String(open));
-        menu.textContent = open ? 'Close' : 'Menu';
+        menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+        overlay.hidden = !open;
+        content.inert = open;
+        if (open) sidebar.querySelector('nav a')?.focus();
     };
     menu.addEventListener('click', () => setMenu(!sidebar.classList.contains('open')));
+    overlay.addEventListener('click', () => { setMenu(false); menu.focus(); });
+    mobile.addEventListener('change', () => setMenu(false));
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && sidebar.classList.contains('open')) {
             setMenu(false);
             menu.focus();
         }
+    });
+}
+
+const passwordToggle = document.querySelector('[data-password-toggle]');
+if (passwordToggle) {
+    const password = document.getElementById(passwordToggle.getAttribute('aria-controls'));
+    passwordToggle.hidden = false;
+    passwordToggle.addEventListener('click', () => {
+        const reveal = password.type === 'password';
+        password.type = reveal ? 'text' : 'password';
+        passwordToggle.textContent = reveal ? 'Hide' : 'Show';
+        passwordToggle.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
     });
 }
 
@@ -105,9 +124,16 @@ if (orderForm) {
     const add = document.querySelector('#add-line');
     const output = document.querySelector('#order-total');
     const template = document.querySelector('#order-line');
+    const demand = document.querySelector('#order-units');
+    const reserved = document.querySelector('#order-reserved');
+    const production = document.querySelector('#order-production');
+    const grouping = new Intl.NumberFormat('en-IN');
+    const formatMoney = (minor) => `\u20b9${grouping.format(minor / 100n)}.${String(minor % 100n).padStart(2,'0')}`;
     const requests = new WeakMap();
     const refresh = () => {
         let total = 0n;
+        let unitsTotal = 0;
+        let reserveTotal = 0;
         const rows = [...lines.children];
         const counts = new Map();
         for (const row of rows) {
@@ -127,11 +153,18 @@ if (orderForm) {
                 preview.textContent = duplicate ? 'Duplicate product' : '';
                 continue;
             }
-            const reserve = Math.min(units, Number(value.dataset.stock));
-            total += BigInt(units) * BigInt(value.dataset.price);
-            preview.textContent = `${reserve} reserve / ${units - reserve} produce`;
+            const available = Number(value.dataset.stock);
+            const reserve = Math.min(units, available);
+            const price = BigInt(value.dataset.price);
+            total += BigInt(units) * price;
+            unitsTotal += units;
+            reserveTotal += reserve;
+            preview.textContent = `${formatMoney(price)} per unit | ${available} available | ${reserve} to reserve | ${units - reserve} to produce`;
         }
-        output.value = `INR ${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
+        output.value = formatMoney(total);
+        demand.textContent = grouping.format(unitsTotal);
+        reserved.textContent = grouping.format(reserveTotal);
+        production.textContent = grouping.format(unitsTotal-reserveTotal);
         add.disabled = rows.length >= 50;
     };
     add.addEventListener('click', () => {

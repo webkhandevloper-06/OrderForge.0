@@ -1,16 +1,15 @@
+@font-face{font-family:Inter;src:url("/assets/fonts/inter-latin.woff2") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}
 :root{color-scheme:dark;--black:#080e19;--blue:#69c8ff;--silver:#a4b4c9;--white:#eef5ff;--amber:#ffbc66;--line:#a4b4c933}
 html{scroll-padding-top:76px}
-body{margin:0;background:var(--black);color:var(--white);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--black);color:var(--white);font:15px/1.6 Inter,"Segoe UI",system-ui,sans-serif}
 a{color:inherit;text-decoration:none}
 a:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
 .skip{position:fixed;top:.5rem;left:.5rem;z-index:5;background:var(--black);padding:.65rem;transform:translateY(-140%)}
 .skip:focus{transform:none}
 .site-header{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px clamp(18px,5vw,78px);min-height:70px;background:#080e19eb;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
 .wordmark{display:inline-flex;align-items:center;gap:11px;font-size:1.2rem;font-weight:760;letter-spacing:-.04em}
-.mark{display:grid;align-content:center;gap:3px;width:35px;height:35px;border:1px solid #69c8ff77;border-radius:8px;padding:7px;background:#152d46}
-.mark b{height:2px;background:var(--blue);transform:skewX(-32deg)}
-.mark b:nth-child(2){width:72%}.mark b:nth-child(3){width:48%}
+.wordmark img{display:block;flex:none}
 .site-header nav{display:flex;gap:clamp(14px,4vw,46px);color:var(--silver);font-size:.92rem}
 .site-header nav a:hover,.site-footer a:hover{color:var(--blue)}
 .cta{display:inline-flex;gap:12px;align-items:center;justify-content:center;min-height:44px;padding:9px 16px;border:1px solid transparent;border-radius:8px;font-weight:700;line-height:1.2}
@@ -42,7 +41,7 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
 .stage.has-scene .fallback-machine{visibility:hidden}
 .beat{min-height:calc(100svh - 70px);padding:84px clamp(18px,7vw,118px);display:flex;align-items:center;scroll-margin-top:0}
 .beat-copy{width:min(48%,590px);position:relative}
-.beat h1,.beat h2{margin:.12em 0 .25em;font-size:clamp(2.9rem,6.4vw,7rem);line-height:.98;letter-spacing:-.082em;font-weight:770;text-wrap:balance}
+.beat h1,.beat h2{margin:.12em 0 .25em;font-size:clamp(2.9rem,5.9vw,6.25rem);line-height:1.02;letter-spacing:-.069em;font-weight:720;text-wrap:balance}
 .beat h2{font-size:clamp(2.5rem,5.1vw,5.3rem)}
 .beat em{display:block;color:var(--blue);font-style:normal}
 .production em{color:var(--amber)}

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Base,
     [Parameter(Mandatory=$true)][string]$Scratch,
-    [switch]$HardwareProbe
+    [switch]$HardwareProbe,
+    [string]$CapturePath
 )
 $ErrorActionPreference = 'Stop'
 $browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
@@ -74,6 +75,13 @@ function Navigate([string]$path) {
     Wait-For "location.href === $jsonUrl && performance.timeOrigin !== $previous && document.readyState === 'complete'"
 }
 
+function Capture([string]$name) {
+    if (!$CapturePath) { return }
+    Evaluate 'document.fonts.ready.then(()=>true)' | Out-Null
+    $shot = Send-Cdp 'Page.captureScreenshot' @{format='png';fromSurface=$true}
+    [IO.File]::WriteAllBytes((Join-Path $CapturePath "$name.png"),[Convert]::FromBase64String($shot.data))
+}
+
 try {
     $portFile = Join-Path $profile 'DevToolsActivePort'
     for ($attempt=0; $attempt -lt 50 -and !(Test-Path $portFile); $attempt++) { Start-Sleep -Milliseconds 150 }
@@ -104,6 +112,7 @@ try {
     }
     Wait-For 'document.querySelector("#stage").classList.contains("has-scene")'
     Assert-Browser (Evaluate 'document.querySelector("canvas").width > 0 && window.ScrollTrigger.getAll().length === 1') 'Three.js renderer and ScrollTrigger initialized'
+    Capture '01-landing'
     Assert-Browser (Evaluate 'performance.getEntriesByType("resource").every(entry=>new URL(entry.name).origin === location.origin)') 'landing dependencies load from the local origin'
     Evaluate 'document.querySelector("a[href=\"#inventory\"].cta").click(); true' | Out-Null
     Wait-For 'scrollY > 400 && window.ScrollTrigger.getAll()[0].progress > 0'
@@ -137,17 +146,35 @@ try {
     Evaluate 'document.querySelector("[data-theme-toggle]").click();true' | Out-Null
     Navigate '/?page=login'
     Assert-Browser (Evaluate 'document.documentElement.dataset.theme === "light" && document.querySelector("[data-theme-toggle]").ariaChecked === "false"') 'login light theme persists on reload'
+    Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
+    Capture '02-sign-in'
+    Assert-Browser (Evaluate 'document.querySelector("[data-password-toggle]").click();document.querySelector("#login-password").type === "text"') 'password visibility toggles'
+    Evaluate 'document.querySelector("[data-password-toggle]").click();true' | Out-Null
+    Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=390;height=844;deviceScaleFactor=1;mobile=$true} | Out-Null
     $password = ConvertTo-Json $env:ORDERFORGE_TEST_PASSWORD -Compress
-    Evaluate "document.querySelector('[name=username]').value='test_admin';document.querySelector('[name=password]').value=$password;document.querySelector('.login-form button').click();true" | Out-Null
+    Evaluate "document.querySelector('[name=username]').value='test_admin';document.querySelector('[name=password]').value=$password;document.querySelector('.login-form button[name=action]').click();true" | Out-Null
     Wait-For 'location.search === "?page=dashboard" && document.querySelector(".metrics")'
     Assert-Browser (Evaluate 'document.body.textContent.includes("\u20b91,69,100") && document.documentElement.scrollWidth <= innerWidth') 'mobile dashboard populated and INR formatted'
     Assert-Browser (Evaluate 'document.querySelector(".menu-toggle").click();document.querySelector(".sidebar").classList.contains("open")') 'mobile sidebar toggle'
+    Wait-For 'document.querySelector(".sidebar").getBoundingClientRect().left >= -1'
+    Capture '10-mobile-navigation'
     $links = Evaluate 'Array.from(document.querySelectorAll(".sidebar nav a"),link=>link.search)'
+    Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=820;height=1000;deviceScaleFactor=1;mobile=$false} | Out-Null
+    Navigate '/?page=dashboard'
+    Assert-Browser (Evaluate 'document.documentElement.scrollWidth <= document.documentElement.clientWidth && !document.querySelector("#main-content").inert') 'tablet layout fits and clears mobile navigation state'
     Send-Cdp 'Emulation.setDeviceMetricsOverride' @{width=1440;height=900;deviceScaleFactor=1;mobile=$false} | Out-Null
     foreach ($theme in @('light','dark')) {
         foreach ($link in $links) {
             Navigate "/$link"
-            Assert-Browser (Evaluate "document.documentElement.dataset.theme === '$theme' && !!document.querySelector('.content h1') && document.documentElement.scrollWidth <= document.documentElement.clientWidth && getComputedStyle(document.querySelector('.topbar')).backgroundColor === '$(@{light='rgb(255, 255, 255)';dark='rgb(19, 31, 48)'}[$theme])'") "$theme theme on $link"
+            Assert-Browser (Evaluate "document.documentElement.dataset.theme === '$theme' && !!document.querySelector('.content h1') && document.documentElement.scrollWidth <= document.documentElement.clientWidth && getComputedStyle(document.querySelector('.topbar')).backgroundColor === '$(@{light='rgb(255, 255, 255)';dark='rgb(16, 23, 34)'}[$theme])'") "$theme theme on $link"
+            switch ("$theme/$link") {
+                'light/?page=dashboard' { Capture '03-dashboard-light' }
+                'dark/?page=dashboard' { Capture '04-dashboard-dark' }
+                'light/?page=products' { Capture '05-products-light' }
+                'dark/?page=products' { Capture '06-products-dark' }
+                'dark/?page=production' { Capture '08-production' }
+                'dark/?page=inventory' { Capture '09-inventory' }
+            }
         }
         if ($theme -eq 'light') { Evaluate 'document.querySelector("[data-theme-toggle]").click(); true' | Out-Null }
     }
@@ -167,12 +194,15 @@ try {
     Assert-Browser (Evaluate '!Array.from(document.querySelectorAll("tbody td")).some(cell=>cell.textContent==="Temporary UI check")') 'confirmation sends the original delete action'
     Navigate '/?page=dashboard'
     Assert-Browser (Evaluate 'Array.from(document.querySelectorAll(".bar")).some(bar=>bar.getBoundingClientRect().height>0) && document.querySelector(".chart").textContent.includes("\u20b91,20,000")') 'chart has scaled bars and exact INR labels'
-    Assert-Browser (Evaluate 'document.querySelector(".desktop-menu").click();getComputedStyle(document.querySelector(".sidebar")).visibility === "hidden"') 'desktop sidebar collapses'
+    Assert-Browser (Evaluate 'document.querySelector(".desktop-menu").click();document.querySelector(".sidebar").getBoundingClientRect().width === 60 && document.querySelector(".sidebar nav a .icon").getBoundingClientRect().width > 0') 'desktop sidebar collapses to an icon rail'
     Navigate '/?page=new-order'
     Assert-Browser (Evaluate 'document.querySelector("#add-line").click();document.querySelectorAll(".order-line").length === 2') 'dynamic order row'
     Evaluate 'const select=document.querySelector(".order-line select");select.selectedIndex=1;select.dispatchEvent(new Event("change",{bubbles:true}));true' | Out-Null
     Wait-For '!document.querySelector(".order-line").ariaBusy'
-    Assert-Browser (Evaluate 'document.querySelector("#order-total").value !== "INR 0.00" && document.querySelector(".line-preview").textContent.includes("produce")') 'live preview arithmetic and AJAX'
+    Assert-Browser (Evaluate 'document.querySelector("#order-units").textContent === "1" && document.querySelector(".line-preview").textContent.includes("produce")') 'live preview arithmetic and AJAX'
+    Evaluate 'document.querySelector("[name=customer]").selectedIndex=1;const rows=document.querySelectorAll(".order-line");rows[0].querySelector("input").value="100";rows[1].querySelector("input").value="4";rows[1].querySelector("select").selectedIndex=2;rows[1].querySelector("select").dispatchEvent(new Event("change",{bubbles:true}));true' | Out-Null
+    Wait-For '!document.querySelectorAll(".order-line")[1].ariaBusy'
+    Capture '07-order-creation'
     Navigate '/?page=catalogue-xml'
     Assert-Browser (Evaluate 'document.documentElement.tagName === "catalogue" && getComputedStyle(document.documentElement).display === "block"') 'catalogue XML stylesheet applied'
     Navigate '/?page=reports'

@@ -23,3 +23,10 @@
 
 - Added a dark-default Light/Dark switch to the workspace and sign-in navigation. The choice is stored in localStorage. Refined forms, tables, inventory badges, chart labels, dashboard cards and confirmations. Dashboard INR display uses Indian digit grouping while invoice and stored amounts retain their existing precision.
 - The isolated database regression passed. Chromium verified theme persistence, both themes on all eleven workspace pages, mobile login and navigation, product controls, confirmation cancellation and submission, dashboard chart labels, styled XML and invoice PDF output without console errors.
+
+## Product design refresh
+
+- Consolidated the workspace styles into theme tokens and shared components. The light workspace uses white surfaces throughout the shell. The dark workspace uses layered slate surfaces. Added an original SVG mark and icon set plus locally hosted Inter Latin Variable 5.2.5 with its SIL Open Font License.
+- Refined the navigation, dashboards, numeric tables, product forms, order preview, production visibility and sign-in. The public landing uses the same brand and typography, with its existing 3D and static modes.
+- Live Chromium screenshots are available locally under `tmp/design-review/`. Run `powershell -NoProfile -ExecutionPolicy Bypass -File tests/verify.ps1 -Screenshots` to regenerate them from the isolated NovaCraft fixture. The directory is Git-ignored and contains no production records.
+- Verified both themes across all eleven workspace pages, mobile and tablet navigation, password visibility, order estimates, confirmations, XML styling and invoice PDF. The existing isolated workflow suite, PHP lint and JavaScript parsing also passed. The final capture contains ten screenshots.

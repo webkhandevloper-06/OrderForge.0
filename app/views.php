@@ -1,13 +1,15 @@
 <?php
+require_once __DIR__.'/presentation.php';
+
 function page_title(string $title, string $summary, array $links = []): void
 {
     ?><header class="page-heading"><div><h1><?= e($title) ?></h1><p><?= e($summary) ?></p></div>
-    <div class="actions"><?php foreach ($links as [$href,$label]): ?><a class="button" href="<?= e($href) ?>"><?= e($label) ?></a><?php endforeach ?></div></header><?php
+    <div class="actions"><?php foreach ($links as [$href,$label]): ?><a class="button" href="<?= e($href) ?>"><?= $label === 'New order' ? ui_icon('plus') : '' ?><?= e($label) ?></a><?php endforeach ?></div></header><?php
 }
 
 function badge(string $status): string
 {
-    return '<span class="badge '.e($status).'">'.e(ucwords(str_replace('_',' ',$status))).'</span>';
+    return '<span class="badge '.e($status).'">'.e(ucwords(str_replace(['_','-'],' ',$status))).'</span>';
 }
 
 function display_inr(int $cents): string
@@ -34,20 +36,27 @@ function options(array $rows, string $name = 'name', mixed $selected = null): vo
 
 function table(array $headers, array $rows): void
 {
-    ?><div class="table-wrap"><table><thead><tr><?php foreach ($headers as $head): ?><th scope="col"><?= e($head) ?></th><?php endforeach ?></tr></thead><tbody>
-    <?php foreach ($rows as $row): ?><tr><?php foreach ($row as $cell): ?><td><?= $cell ?></td><?php endforeach ?></tr><?php endforeach ?>
+    $numeric = array_map(fn ($header)=>in_array($header,[
+        'Available','Reorder level','INR','Price','Invoices','Amount','Amount per unit','Physical','Reserved','Ordered',
+        'Required','Remaining','Quantity','Physical change','Reserved change',
+    ],true) || str_ends_with($header,'(INR)'),$headers);
+    $classes = array_map(fn ($header,$isNumeric)=>$isNumeric ? 'numeric' : ($header === 'SKU' ? 'code-cell' : ''),$headers,$numeric);
+    ?><div class="table-wrap"><table><thead><tr><?php foreach ($headers as $column=>$head): ?><th scope="col" class="<?= e($classes[$column]) ?>"><?= e($head) ?></th><?php endforeach ?></tr></thead><tbody>
+    <?php foreach ($rows as $row): ?><tr><?php foreach ($row as $column=>$cell): ?><td class="<?= e($classes[$column] ?? '') ?>"><?= $cell ?></td><?php endforeach ?></tr><?php endforeach ?>
     </tbody></table><p class="empty" <?= $rows ? 'hidden' : '' ?>>No matching records.</p></div><?php
 }
 
 $isAdmin = $user && $user['role'] === 'admin';
 if ($page === 'login'): ?>
 <section class="login-shell">
-<div class="login-intro"><a class="brand" href="/"><span class="brand-icon" aria-hidden="true">OF</span> OrderForge</a>
-<h1>From Order to Production.</h1><p>Manage stock, manufacturing, dispatch, and billing in one workspace.</p></div>
+<div class="login-intro"><img class="brand-icon" src="/assets/orderforge.svg" width="32" height="32" alt="OrderForge">
+<div><h2>From Order to Production.</h2><p>Manage stock, manufacturing, dispatch, and billing in one workspace.</p></div></div>
 <form method="post" class="login-form" action="<?= url('login') ?>">
-<h2>Sign in</h2><p>Use your OrderForge account to open the workspace.</p><?= csrf() ?>
+<div><h1>Sign in</h1><p>Enter your OrderForge workspace credentials.</p></div><?= csrf() ?>
 <label>Username<input name="username" autocomplete="username" required maxlength="60" autofocus></label>
-<label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label>
+<div><label for="login-password">Password</label><div class="password-field">
+<input id="login-password" type="password" name="password" autocomplete="current-password" required maxlength="72">
+<button type="button" class="secondary password-toggle" data-password-toggle aria-controls="login-password" aria-label="Show password" hidden>Show</button></div></div>
 <button name="action" value="login">Sign in</button></form>
 </section>
 <?php elseif ($page === 'dashboard' || $page === 'reports'):
@@ -58,26 +67,32 @@ if ($page === 'login'): ?>
         $overview = $reports->overview();
         $stats = $overview['totals'];
         $metrics = [
-            'Invoiced sales' => [display_inr((int) $stats['sales']),'All issued invoices','reports'],
-            'Pending orders' => [$stats['pending'],'In production or ready','orders'],
-            'Required production' => [$stats['production'],'Units still to manufacture','production'],
-            'Ready for dispatch' => [$stats['ready'],'Fully reserved orders','orders'],
-            'Active products' => [$stats['products'],'Items in the catalogue','products'],
-            'Total customers' => [$stats['customers'],'Customer accounts','customers'],
+            'Invoiced sales' => [display_inr((int) $stats['sales']),'Issued invoices','reports','reports'],
+            'Pending orders' => [$stats['pending'],'Production or ready','orders','orders'],
+            'Required production' => [$stats['production'],'Units to make','production','production'],
+            'Ready for dispatch' => [$stats['ready'],'Fully reserved','orders','ready'],
+            'Active products' => [$stats['products'],'Catalogue items','products','products'],
+            'Total customers' => [$stats['customers'],'Customer accounts','customers','customers'],
         ];
-        ?><div class="metrics"><?php foreach ($metrics as $label=>[$value,$detail,$destination]): ?>
-        <article class="panel metric"><span><?= e($label) ?></span><strong><?= e($value) ?></strong><a href="<?= url($destination) ?>"><?= e($detail) ?> <span aria-hidden="true">&rarr;</span></a></article>
-        <?php endforeach ?></div><?php
+        ?><div class="metrics"><?php foreach ($metrics as $label=>[$value,$detail,$destination,$icon]): ?>
+        <article class="panel metric"><div class="metric-title"><?= ui_icon($icon) ?><span><?= e($label) ?></span></div><strong><?= e($value) ?></strong><a href="<?= url($destination) ?>"><?= e($detail) ?> <span aria-hidden="true">&rarr;</span></a></article>
+        <?php endforeach ?></div><div class="overview-grid overview-insights"><?php
     else:
         page_title('Sales reports','Review dispatched invoices and monthly revenue.',[[url('sales-xml'),'Sales XML'],[url('catalogue-xml'),'Catalogue XML']]);
     endif; ?>
     <section class="panel"><h2>Monthly sales</h2><p class="muted">Last six months, based on issued invoices.</p>
-    <div class="chart-wrapper"><div class="chart" aria-label="Revenue by month"><?php foreach ($sales['month'] as $index=>$month): $revenue=$sales['revenue'][$index]; ?>
-        <div class="bar-column"><span><?= e(display_inr($revenue)) ?></span><div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$max*100,2)) ?>%"></div></div><strong><?= e($month) ?></strong></div>
+    <?php if (!array_sum($sales['count'])): ?><p class="muted">Sales appear here after the first dispatch.</p><?php endif ?>
+    <div class="chart-wrapper" tabindex="0" role="region" aria-label="Revenue by month"><div class="chart"><?php foreach ($sales['month'] as $index=>$month): $revenue=$sales['revenue'][$index]; ?>
+        <div class="bar-column" title="<?= e($month.' | '.display_inr($revenue).' | '.$sales['count'][$index].' invoices') ?>"><span><?= e(display_inr($revenue)) ?></span><div class="bar-track"><div class="bar" style="--height:<?= e((string) round($revenue/$max*100,2)) ?>%"></div></div><strong><?= e((new DateTimeImmutable($month.'-01'))->format('M y')) ?></strong></div>
     <?php endforeach ?></div></div>
     <?php if ($page === 'reports'): table(['Month','Invoices','Revenue (INR)'],array_map(fn ($month,$count,$revenue)=>[e($month),e($count),e(decimal($revenue))],$sales['month'],$sales['count'],$sales['revenue'])); endif ?>
     </section>
     <?php if ($page === 'dashboard'): ?>
+    <section class="panel"><h2>Order status distribution</h2><ul class="distribution">
+    <?php $totalOrders = array_sum($overview['statuses']); foreach (['production','ready','dispatched','cancelled'] as $status):
+        $count = (int) ($overview['statuses'][$status] ?? 0); ?>
+        <li><?= badge($status) ?><span><?= e($count) ?></span><progress value="<?= e($count) ?>" max="<?= e(max(1,$totalOrders)) ?>" aria-label="<?= e($status.' orders') ?>"></progress></li>
+    <?php endforeach ?></ul></section></div>
     <div class="overview-grid">
         <section class="panel"><div class="panel-heading"><h2>Low-stock alerts</h2><a href="<?= url('inventory') ?>">Inventory</a></div>
         <p class="muted">Products at or below their reorder level.</p>
@@ -93,11 +108,8 @@ if ($page === 'login'): ?>
         <?php table(['Invoice','Customer','INR'],array_map(fn ($row)=>[
             '<a href="'.url('invoice',['id'=>$row['id']]).'">OF-'.e($row['id']).'</a>',e($row['customer_name']),e(decimal((int) $row['total_cents']))
         ],$overview['recent'])); ?></section>
-        <section class="panel"><h2>Order status distribution</h2><ul class="distribution">
-        <?php $totalOrders = array_sum($overview['statuses']); foreach (['production','ready','dispatched','cancelled'] as $status):
-            $count = (int) ($overview['statuses'][$status] ?? 0); ?>
-            <li><?= badge($status) ?><span><?= e($count) ?></span><progress value="<?= e($count) ?>" max="<?= e(max(1,$totalOrders)) ?>" aria-label="<?= e($status.' orders') ?>"></progress></li>
-        <?php endforeach ?></ul></section>
+        <section class="panel"><div class="panel-heading"><h2>Production summary</h2><a href="<?= url('production') ?>">View production</a></div>
+        <dl class="production-summary"><div><dt>Units remaining</dt><dd><?= e($stats['production']) ?></dd></div><div><dt>Orders ready for dispatch</dt><dd><?= e($stats['ready']) ?></dd></div></dl></section>
     </div><p class="muted">Overview visits <strong><?= e($stats['visits']) ?></strong></p>
     <?php else:
         $invoices = $db->rows('SELECT id,customer_name,total_cents,issued_at FROM invoices ORDER BY id DESC');
@@ -185,9 +197,9 @@ if ($page === 'login'): ?>
     <div class="actions"><label class="search">Search<input type="search" data-search></label><label>Status<select data-status><option value="">All statuses</option>
     <?php foreach ($production ? ['Pending','In progress','Completed','Cancelled'] : ['Production','Ready','Dispatched','Cancelled'] as $status): ?><option><?= e($status) ?></option><?php endforeach ?></select></label></div></div>
     <?php if ($production):
-        table(['Order','Product','Required','Completed','Status'],array_map(fn ($row)=>[
+        table(['Order','Product','Required','Completed','Remaining','Status'],array_map(fn ($row)=>[
             '<a href="'.url('order',['id'=>$row['order_id']]).'">#'.e($row['order_id']).'</a>',e($row['product_name']),e($row['required_qty']),
-            progress_markup($row),badge($row['status'])
+            progress_markup($row),e($row['required_qty']-$row['completed_qty']),badge($row['status'])
         ],$db->rows('SELECT t.*,i.order_id,i.product_name FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id ORDER BY t.id DESC')));
     else:
         table(['Order','Customer','Created','Delivery date','Status'],array_map(fn ($row)=>[
@@ -201,15 +213,22 @@ if ($page === 'login'): ?>
     if (!$products || !$customers): ?><section class="panel"><h2>Order setup required</h2><p>Add a customer and at least one product before creating an order.</p>
     <div class="actions"><a href="<?= url('customers') ?>">Customers</a><a href="<?= url('products') ?>">Products</a></div></section>
     <?php else: ?>
-    <section class="panel"><form method="post" id="order-form"><?= csrf() ?>
+    <form method="post" id="order-form" class="order-composer"><?= csrf() ?>
     <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(16))) ?>">
-    <div class="form-grid"><label>Customer<select name="customer" required><?php options($customers); ?></select></label>
-    <label>Delivery date <input name="delivery_date" type="date" min="1000-01-01" max="9999-12-31"></label></div>
-    <h2>Order lines</h2><div id="order-lines"><?php order_line($products); ?></div>
+    <section class="panel order-fields"><h2>Customer and delivery</h2>
+    <div class="form-grid"><label>Customer (required)<select name="customer" required><?php options($customers); ?></select></label>
+    <label>Delivery date (optional)<input name="delivery_date" type="date" min="1000-01-01" max="9999-12-31"></label></div>
+    <div class="panel-heading"><h2>Order lines</h2><button type="button" class="secondary" id="add-line"><?= ui_icon('plus') ?> Add product</button></div>
+    <div id="order-lines"><?php order_line($products); ?></div>
     <template id="order-line"><?php order_line($products); ?></template>
-    <div class="order-summary"><button type="button" class="secondary" id="add-line">Add product</button><strong>Estimated total <output id="order-total">INR 0.00</output></strong></div>
-    <p class="muted">Final allocation and prices are calculated when you save the order.</p>
-    <button name="action" value="order">Create order</button></form></section>
+    </section>
+    <aside class="panel order-totals"><h2>Order summary</h2>
+    <dl><div><dt>Units entered</dt><dd id="order-units">0</dd></div>
+    <div><dt>To reserve</dt><dd id="order-reserved">0</dd></div>
+    <div><dt>To manufacture</dt><dd id="order-production">0</dd></div></dl>
+    <div class="order-summary"><label for="order-total">Estimated total</label><output id="order-total">INR 0.00</output></div>
+    <p class="muted">Stock and prices are confirmed when you create the order.</p>
+    <button name="action" value="order">Create order</button></aside></form>
     <?php endif ?>
 <?php elseif ($page === 'order'):
     $id = whole($_GET['id'] ?? null);

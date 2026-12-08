@@ -1,4 +1,4 @@
-param([switch]$Browser)
+param([switch]$Browser,[switch]$Screenshots)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $php = 'C:\xampp\php\php.exe'
@@ -57,9 +57,14 @@ try {
     ) -WorkingDirectory $project -RedirectStandardError (Join-Path $run 'http.log') -WindowStyle Hidden -PassThru
     if ($web.WaitForExit(500)) { throw 'The loopback PHP test server exited.' }
     Invoke-Php tests/integration.php "http://127.0.0.1:$webPort"
-    if ($Browser) {
-        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run
-        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run -HardwareProbe
+    if ($Browser -or $Screenshots) {
+        $capturePath = ''
+        if ($Screenshots) {
+            $capturePath = Join-Path $scratch 'design-review'
+            New-Item -ItemType Directory -Path $capturePath -Force | Out-Null
+        }
+        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run -CapturePath $capturePath
+        & (Join-Path $PSScriptRoot 'browser.ps1') -Base "http://127.0.0.1:$webPort" -Scratch $run -CapturePath $capturePath -HardwareProbe
     }
 } finally {
     foreach ($process in @($web,$database)) {
