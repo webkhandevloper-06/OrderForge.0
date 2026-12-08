@@ -1,0 +1,45 @@
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+/.envrc
+/auth.json
+/composer-auth.json
+/config/local/
+/config/local.php
+/config/*.local.php
+/config/secrets.php
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local database files, dumps, and backups
+*.sql
+!/database/schema.sql
+!/database/seed.sql
+*.sql.gz
+*.dump
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/backups/
+*.bak
+
+# Dependencies and runtime output
+/vendor/
+/node_modules/
+*.log
+/logs/
+/tmp/
+/storage/logs/
+/storage/cache/
+
+# Local editor and OS files
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db

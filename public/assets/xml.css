@@ -1,0 +1,6 @@
+catalogue,sales{display:block;font:16px system-ui,sans-serif;background:#f4f6fa;color:#152d46;padding:2rem}
+catalogue::before,sales::before{display:block;font-size:1.5rem;font-weight:bold;margin-bottom:1rem}
+catalogue::before{content:"OrderForge product catalogue"}sales::before{content:"OrderForge monthly sales"}
+product,month{display:block;background:white;border:1px solid #dbe4ef;border-radius:.5rem;padding:1rem;margin-bottom:.55rem}
+sku,name,category,price_inr,period,invoices,revenue_inr{display:block}
+name,period{font-weight:bold}price_inr::before,revenue_inr::before{content:"INR "}invoices::before{content:"Invoices: "}
