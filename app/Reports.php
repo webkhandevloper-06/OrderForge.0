@@ -5,6 +5,17 @@ final class Reports
 {
     public function __construct(private readonly Database $db) {}
 
+    public static function scale(array $revenues): array
+    {
+        $max = max(0, ...$revenues);
+        if ($max === 0) {
+            return ['step' => 10000, 'max' => 40000];
+        }
+        $scaleStep = 10 ** max(0, strlen((string) $max) - 2);
+        $axisStep = intdiv($max - 1, 4 * $scaleStep) * $scaleStep + $scaleStep;
+        return ['step' => $axisStep, 'max' => 4 * $axisStep];
+    }
+
     public function overview(): array
     {
         return [
@@ -15,7 +26,7 @@ final class Reports
                 (SELECT COUNT(*) FROM orders WHERE status IN ('production','ready')) AS pending,
                 (SELECT COUNT(*) FROM orders WHERE status='ready') AS ready,
                 (SELECT COALESCE(SUM(required_qty-completed_qty),0) FROM production_tasks WHERE status IN ('pending','in_progress')) AS production,
-                (SELECT visits FROM page_visits WHERE page='dashboard') AS visits"),
+                COALESCE((SELECT visits FROM page_visits WHERE page='dashboard'),0) AS visits"),
             'stock' => $this->db->rows('SELECT sku,name,stock_unit,reorder_level,physical-reserved AS available FROM products
                 WHERE physical-reserved <= reorder_level ORDER BY available,name LIMIT 6'),
             'deadlines' => $this->db->rows("SELECT o.id,c.name,o.delivery_date,o.status,o.delivery_date<CURRENT_DATE AS overdue

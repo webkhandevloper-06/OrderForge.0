@@ -1,4 +1,4 @@
-# OrderForge.0
+# OrderForge
 
 Smart Inventory, Production, Order and Billing Management System for the BCSL504 Web Technology Project.
 
@@ -126,7 +126,7 @@ Run these checks after Apache starts. Use `curl.exe -i` with each URL to see its
 | `http://orderforge.test/.env` | HTTP 403 |
 | `http://orderforge.test/config/database.php` | HTTP 404 when the file is outside `public/` |
 | `http://orderforge.test/database/schema.sql` | HTTP 403 |
-| `http://localhost/OrderForge/` and `http://localhost/OrderForge.0/` | HTTP 404 |
+| `http://localhost/OrderForge/` | HTTP 404 |
 
 Use `netstat -ano -p TCP` to review listening addresses. Apache should listen on loopback for ports 80 and 443. MariaDB was observed listening on `0.0.0.0:3306` and `[::]:3306`, which includes all IPv4 and IPv6 interfaces. Phase 0 does not change MariaDB settings. For a local-only database, review existing client connections before separately approving a change to `bind-address=127.0.0.1` and a MariaDB restart.
 

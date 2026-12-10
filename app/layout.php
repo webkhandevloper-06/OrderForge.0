@@ -66,7 +66,7 @@ if ($user) {
 <?php if ($error): ?>
 <section class="panel error-panel"><h1><?= http_response_code() === 503 ? 'Connect OrderForge' : 'Unable to continue' ?></h1>
 <p role="alert"><?= e($error) ?></p>
-<?php if (http_response_code() !== 503 && !($page === 'login' && $section)): ?><a class="button secondary" href="<?= url($user ? 'dashboard' : 'login') ?>"><?= $user ? 'Return to overview' : 'Return to sign in' ?></a><?php endif ?>
+<?php if (http_response_code() !== 503 && !$section): ?><a class="button secondary" href="<?= url($user ? 'dashboard' : 'login') ?>"><?= $user ? 'Return to overview' : 'Return to sign in' ?></a><?php endif ?>
 <?php if (http_response_code() === 503): ?><a class="button secondary" href="/">Project overview</a><?php endif ?>
 </section>
 <?php endif ?>

@@ -74,3 +74,22 @@ function admin(array $user): void
         throw new DomainException('Administrator access is required.');
     }
 }
+
+function is_https_request(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    $trustedProxy = in_array(strtolower(trim((string) getenv('RENDER'))), ['1', 'true'], true)
+        || getenv('ORDERFORGE_TRUST_PROXY') === '1';
+    if (!$trustedProxy) {
+        return false;
+    }
+    $proto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+    return $proto === 'https';
+}
+
+function demo_readonly(): bool
+{
+    return in_array(strtolower(trim((string) getenv('ORDERFORGE_DEMO_READONLY'))), ['1', 'true', 'yes', 'on'], true);
+}

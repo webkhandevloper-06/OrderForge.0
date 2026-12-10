@@ -6,7 +6,19 @@ if ($action === 'login') {
     $record = $db->query('SELECT * FROM users WHERE username=?',[$username])->fetch();
     $hash = $record['password_hash'] ?? '$2y$12$G8LE0fFtv.QTt1a0caAiUuCIP5aJm5qU8sg2KbX8kUSu6.1ir/N/q';
     if (!is_string($password) || strlen($password) > 72 || str_contains($password,"\0") || !password_verify($password,$hash) || !$record) {
-        usleep(250000);
+        $failures = (int) ($_SESSION['login_failures'] ?? 0) + 1;
+        $_SESSION['login_failures'] = $failures;
+        if ($record) {
+            $recent = (int) $db->query(
+                "SELECT COUNT(*) FROM audit_logs WHERE user_id=? AND action='auth.failed' AND created_at>=DATE_SUB(NOW(),INTERVAL 5 MINUTE)",
+                [$record['id']]
+            )->fetchColumn();
+            $failures = max($failures, $recent + 1);
+            if ($recent < 20) {
+                $db->audit((int) $record['id'],'auth.failed','Failed sign-in attempt');
+            }
+        }
+        usleep(min(2_000_000, 250_000 * $failures));
         throw new DomainException('Invalid username or password.');
     }
     session_regenerate_id(true);
@@ -27,6 +39,10 @@ if ($action === 'logout') {
     ]);
     session_destroy();
     redirect('login');
+}
+if (demo_readonly()) {
+    http_response_code(403);
+    throw new DomainException('This public demonstration is read-only. Changes are disabled.');
 }
 switch ($action) {
     case 'save':

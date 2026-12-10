@@ -14,7 +14,7 @@ if (!$post && ($_GET['page'] ?? 'home') === 'home') {
     exit;
 }
 
-session_set_cookie_params(['httponly'=>true,'samesite'=>'Strict','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
+session_set_cookie_params(['httponly'=>true,'samesite'=>'Strict','secure'=>is_https_request()]);
 ini_set('session.use_strict_mode','1');
 ini_set('display_errors','0');
 if (!session_start()) {
@@ -46,6 +46,26 @@ $reports = new Reports($db);
 if (isset($_SESSION['user_id'])) {
     $user = $db->query('SELECT id,username,role FROM users WHERE id=?',[$_SESSION['user_id']])->fetch() ?: null;
 }
+
+$render = static function () use (&$page, &$user, &$error, &$db, &$orders, &$catalogue, &$reports, &$post): ?string {
+    if ($page === 'missing') {
+        return null;
+    }
+    if (!$user) {
+        $page = 'login';
+    }
+    $level = ob_get_level();
+    ob_start();
+    try {
+        require dirname(__DIR__).'/app/views.php';
+        return (string) ob_get_clean();
+    } catch (Throwable) {
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+        return null;
+    }
+};
 
 try {
     if ($post) {
@@ -96,14 +116,15 @@ try {
         http_response_code($post ? 422 : 404);
     }
     $error = $exception->getMessage();
-    if (!$user && $page === 'login' && http_response_code() === 422) {
-        ob_start();
-        require dirname(__DIR__).'/app/views.php';
-        $section = ob_get_clean();
+    if ($post && http_response_code() === 422 && isset($render)) {
+        $section = $render();
     }
 } catch (PDOException $exception) {
     http_response_code(str_starts_with((string) $exception->getCode(),'23') ? 409 : 500);
     $error = http_response_code() === 409 ? 'A duplicate or linked record prevents this change.' : 'The database operation failed. Please try again.';
+    if ($post && http_response_code() === 409 && isset($render)) {
+        $section = $render();
+    }
 } catch (Throwable $exception) {
     http_response_code(500);
     $error = 'An unexpected error interrupted the request.';

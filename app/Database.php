@@ -5,22 +5,100 @@ final class Database
 {
     public static function connect(): PDO
     {
-        $path = getenv('ORDERFORGE_CONFIG') ?: dirname(__DIR__) . '/config/local.php';
-        if (!is_file($path)) {
+        $path = getenv('ORDERFORGE_CONFIG');
+        if (is_string($path) && $path !== '') {
+            if (!is_file($path)) {
+                throw new RuntimeException('Database configuration is missing.');
+            }
+            return self::fromConfig(require $path);
+        }
+        $local = dirname(__DIR__) . '/config/local.php';
+        if (is_file($local)) {
+            return self::fromConfig(require $local);
+        }
+        return self::fromConfig(self::envConfig());
+    }
+
+    public static function envConfig(): array
+    {
+        $read = static fn (string $name): ?string => ($value = getenv($name)) === false ? null : $value;
+        $host = trim((string) ($read('ORDERFORGE_DB_HOST') ?? ''));
+        $portRaw = trim((string) ($read('ORDERFORGE_DB_PORT') ?? ''));
+        $database = trim((string) ($read('ORDERFORGE_DB_NAME') ?? ''));
+        $username = trim((string) ($read('ORDERFORGE_DB_USER') ?? ''));
+        $password = $read('ORDERFORGE_DB_PASSWORD');
+        $sslCa = trim((string) ($read('ORDERFORGE_DB_SSL_CA') ?? ''));
+
+        if ($host === '' && $database === '' && $username === '' && ($password === null || $password === '')) {
             throw new RuntimeException('Database configuration is missing.');
         }
-        return self::fromConfig(require $path);
+        if ($host === '' || $database === '' || $username === '' || $password === null || $password === '') {
+            throw new RuntimeException('Database configuration is invalid.');
+        }
+        $port = $portRaw === '' ? 3306 : filter_var($portRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+        if ($port === false) {
+            throw new RuntimeException('Database configuration is invalid.');
+        }
+        $config = [
+            'host' => $host,
+            'port' => $port,
+            'database' => $database,
+            'username' => $username,
+            'password' => $password,
+        ];
+        if ($sslCa !== '') {
+            $config['ssl_ca'] = $sslCa;
+        }
+        return $config;
+    }
+
+    public static function pdoOptions(array $config): array
+    {
+        $options = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ];
+        $sslCa = $config['ssl_ca'] ?? null;
+        if (is_string($sslCa) && $sslCa !== '') {
+            if (str_contains($sslCa, "\0") || !is_file($sslCa) || !is_readable($sslCa)) {
+                throw new RuntimeException('Database configuration is invalid.');
+            }
+            $sslCaAttr = defined('Pdo\Mysql::ATTR_SSL_CA') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
+            $sslVerifyAttr = defined('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+                ? Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT
+                : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
+            $options[$sslCaAttr] = $sslCa;
+            $options[$sslVerifyAttr] = true;
+        }
+        return $options;
     }
 
     public static function fromConfig(array $config): PDO
     {
-        return new PDO(
-            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['host'], $config['port'], $config['database']),
-            $config['username'],
-            $config['password'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-             PDO::ATTR_EMULATE_PREPARES => false]
-        );
+        $host = $config['host'] ?? null;
+        $database = $config['database'] ?? null;
+        $username = $config['username'] ?? null;
+        $password = $config['password'] ?? null;
+        $port = filter_var($config['port'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+        if (!is_string($host) || $host === '' || preg_match('/[\s;\0]/', $host) ||
+            !is_string($database) || $database === '' || preg_match('/[;\0]/', $database) ||
+            !is_string($username) || $username === '' || str_contains($username, "\0") ||
+            !is_string($password) || str_contains($password, "\0") ||
+            $port === false) {
+            throw new RuntimeException('Database configuration is invalid.');
+        }
+        $options = self::pdoOptions($config);
+        try {
+            return new PDO(
+                sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $database),
+                $username,
+                $password,
+                $options
+            );
+        } catch (PDOException) {
+            throw new RuntimeException('Database connection failed.');
+        }
     }
 
     public function __construct(public readonly PDO $pdo) {}

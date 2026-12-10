@@ -49,3 +49,17 @@
 - Overview and Sales Reports share the server-rendered six-month revenue series. Bar, line, area and revenue-share donut views switch locally and remember the selected mode. The bar remains available with JavaScript disabled. INR tooltips and legends use the server-formatted amounts.
 - Added eased KPI counters with exact accessible totals, immediately updated order estimates with brief value transitions, animated allocation and production fills, and an inventory stock-mix indicator. Reduced motion skips animated values and entry effects.
 - Chromium verified all four modes in both themes, preference persistence, keyboard tooltip focus, exact KPI completion, the zero-revenue donut fixture, reduced motion, and unchanged allocation amounts. The isolated database and workflow suite passed. The permanent database and public 3D scene were unchanged.
+
+## Audit fixes and operational polish
+
+- Preserved the active page context, error banner, and safely escaped submitted form values on authenticated POST validation (`422`) and constraint (`409`) errors in `public/index.php`, `app/layout.php`, and `app/views.php`, with safe fallback when a target record cannot be loaded.
+- Added Edit and Remove controls to the Product recipes table on `materials`, clean whole-rupee zero-revenue Y-axis scaling via `Reports::scale()`, `COALESCE` around the dashboard visit-count scalar subquery, and safe failed-login audit logging (`auth.failed` without credentials) with progressive throttling in `app/actions.php`.
+- Corrected `OrderForge` repository references in `README.md` and `docs/LAPTOP_SETUP.md`, and restored `docs/DATABASE.md` line endings without altering content.
+- PHP syntax checks (22 files), `git diff --check`, and the full isolated `tests/verify.ps1 -Browser` suite passed with zero browser console errors (`60` fps hardware scroll RAF, `6` fps software). The permanent `orderforge_db` NovaCraft data and schema remained unchanged.
+
+## Render deployment preparation
+
+- Added `Dockerfile` (`php:8.3-apache`, 64-bit, `pdo_mysql`/`mbstring`/`xmlwriter`/`simplexml`), `.dockerignore`, `docker/apache-orderforge.conf` (serving `public/` only), `docker/entrypoint.sh` (binding Apache to `$PORT` without auto-seeding), and `docs/RENDER_DEPLOYMENT.md`.
+- Updated `app/Database.php` to fall back to `ORDERFORGE_DB_*` environment variables and optional `ORDERFORGE_DB_SSL_CA` PDO TLS verification when `ORDERFORGE_CONFIG` and `config/local.php` are absent, preserving existing XAMPP behavior.
+- Updated `app/bootstrap.php` and `public/index.php` (`is_https_request()`) to enable `Secure` session cookies behind trusted Render HTTPS proxy headers, and added `ORDERFORGE_DEMO_READONLY` protection in `app/actions.php` blocking all mutating POST actions (`403`) after CSRF validation while permitting `login`, `logout`, and `GET` views.
+- PHP syntax checks (22 files), `git diff --check`, `bin/laptop-status.php database` (`configured`), Apache `httpd.exe -t` (`Syntax OK`), and the isolated `tests/verify.ps1 -Browser` suite (including env DB, TLS options, proxy HTTPS, and read-only HTTP tests) passed. Local Docker image build (`docker` CLI absent on host) and live Render deployment remain unexecuted.

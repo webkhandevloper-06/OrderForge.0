@@ -1,6 +1,16 @@
 <?php
 require_once __DIR__.'/presentation.php';
 
+function posted_action(string $action): bool
+{
+    return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === $action;
+}
+
+function posted_value(string $key, mixed $fallback = ''): string
+{
+    return is_string($_POST[$key] ?? null) ? $_POST[$key] : (string) $fallback;
+}
+
 function page_title(string $title, string $summary, array $links = []): void
 {
     ?><header class="page-heading"><div><h1><?= e($title) ?></h1><p><?= e($summary) ?></p></div>
@@ -53,7 +63,7 @@ if ($page === 'login'): ?>
 <div><h2>From Order to Production.</h2><p>Manage stock, manufacturing, dispatch, and billing in one workspace.</p></div></div>
 <form method="post" class="login-form" action="<?= url('login') ?>">
 <div><h1>Sign in</h1><p>Enter your OrderForge workspace credentials.</p></div><?= csrf() ?>
-<label>Username<input name="username" autocomplete="username" required maxlength="60" autofocus></label>
+<label>Username<input name="username" value="<?= e(posted_action('login') ? posted_value('username') : '') ?>" autocomplete="username" required maxlength="60" autofocus></label>
 <div><label for="login-password">Password</label><div class="password-field">
 <input id="login-password" type="password" name="password" autocomplete="current-password" required maxlength="72">
 <button type="button" class="secondary password-toggle" data-password-toggle aria-controls="login-password" aria-label="Show password" hidden>Show</button></div></div>
@@ -61,10 +71,7 @@ if ($page === 'login'): ?>
 </section>
 <?php elseif ($page === 'dashboard' || $page === 'reports'):
     $sales = $reports->sales();
-    $max = max(1,...$sales['revenue']);
-    $scaleStep = 10 ** max(0,strlen((string) $max)-2);
-    $axisStep = intdiv($max-1,4*$scaleStep)*$scaleStep+$scaleStep;
-    $chartMax = 4*$axisStep;
+    ['step' => $axisStep, 'max' => $chartMax] = Reports::scale($sales['revenue']);
     if ($page === 'dashboard'):
         page_title('Operations overview','Track stock, production, and sales from one workspace.',[[url('new-order'),'New order']]);
         $overview = $reports->overview();
@@ -152,7 +159,10 @@ if ($page === 'login'): ?>
 <?php elseif (isset(Catalogue::TABLES[$page])):
     $fields = Catalogue::TABLES[$page];
     $canEdit = $isAdmin || $page === 'customers';
-    $id = isset($_GET['edit']) && $canEdit ? whole($_GET['edit']) : 0;
+    $savingThis = $canEdit && posted_action('save') && posted_value('table') === $page;
+    $id = $savingThis
+        ? whole($_POST['id'] ?? 0, 0)
+        : (isset($_GET['edit']) && $canEdit ? whole($_GET['edit']) : 0);
     $record = $id ? $db->one("SELECT * FROM $page WHERE id=?",[$id]) : [];
     $query = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']),0,100) : '';
     $rows = $catalogue->search($page,$query);
@@ -165,11 +175,18 @@ if ($page === 'login'): ?>
     if ($canEdit): ?>
     <section class="panel entry-panel"><h2><?= $page === 'products' ? ($id ? 'Edit product' : 'Add product') : ($id ? 'Edit record' : 'Add record') ?></h2>
     <form method="post" class="form-grid entry-grid" action="<?= url($page) ?>"><?= csrf() ?><input type="hidden" name="table" value="<?= e($page) ?>"><input type="hidden" name="id" value="<?= e($id) ?>">
-    <?php foreach ($fields as $key=>$label): $value=$record[$key] ?? ''; ?>
+    <?php foreach ($fields as $key=>$label): $value = $savingThis ? posted_value($key) : ($record[$key] ?? ''); ?>
     <label <?= $key === 'description' ? 'class="description-field"' : '' ?>><?= e($label) ?>
         <?php if ($key === 'category_id'): ?><select name="<?= e($key) ?>" required><?php options($db->rows('SELECT * FROM categories ORDER BY name'),'name',$value); ?></select>
-        <?php elseif ($key === 'reorder_level'): ?><input required name="reorder_level" type="number" min="0" max="1000000" value="<?= e($record[$key] ?? 5) ?>">
-        <?php else: ?><input <?= $key === 'description' ? '' : 'required' ?> name="<?= e($key) ?>" value="<?= e($key === 'price_cents' && $id ? decimal((int) $value) : ($key === 'stock_unit' && !$id ? 'piece' : $value)) ?>"
+        <?php elseif ($key === 'reorder_level'): ?><input required name="reorder_level" type="number" min="0" max="1000000" value="<?= e($savingThis ? posted_value('reorder_level', 5) : ($record[$key] ?? 5)) ?>">
+        <?php else:
+            $inputValue = match (true) {
+                $savingThis => $value,
+                $key === 'price_cents' && $id > 0 => decimal((int) $value),
+                $key === 'stock_unit' && !$id => 'piece',
+                default => $value,
+            };
+        ?><input <?= $key === 'description' ? '' : 'required' ?> name="<?= e($key) ?>" value="<?= e($inputValue) ?>"
             type="<?= $key === 'email' ? 'email' : ($key === 'phone' ? 'tel' : 'text') ?>"
             <?= $key === 'price_cents' ? 'inputmode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,2})?"' : '' ?>
             <?= $key === 'sku' ? 'data-sku maxlength="40"' : '' ?> <?= $key === 'phone' ? 'data-phone' : '' ?>
@@ -199,22 +216,42 @@ if ($page === 'login'): ?>
         return $cells;
     },$rows)); ?></section>
     <?php if ($page === 'materials'): ?>
-    <section class="panel"><h2>Product recipes</h2>
-    <?php if ($isAdmin): ?><p class="muted">Set material consumption per product unit. Enter zero to remove a recipe line.</p>
-    <form method="post" class="form-grid"><?= csrf() ?>
-    <label>Product<select name="product" required><?php options($db->rows('SELECT id,name FROM products ORDER BY name')); ?></select></label>
-    <label>Raw material<select name="material" required><?php options($catalogue->search('materials','')); ?></select></label>
-    <label>Amount per unit<input name="amount" required inputmode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,3})?"></label>
-    <div class="form-actions"><button name="action" value="recipe">Save recipe</button></div></form><?php endif ?>
-    <?php table(['Product','Material','Amount per unit'],array_map(fn ($row)=>[e($row['product']),e($row['material']),e(decimal((int) $row['milli_per_unit'],3).' '.$row['unit'])],
-        $db->rows('SELECT p.name AS product,m.name AS material,m.unit,r.milli_per_unit FROM product_materials r JOIN products p ON p.id=r.product_id JOIN materials m ON m.id=r.material_id ORDER BY p.name,m.name'))); ?>
+    <section class="panel" id="recipes"><h2>Product recipes</h2>
+    <?php
+        $recipeRows = $db->rows('SELECT r.product_id,r.material_id,p.name AS product,m.name AS material,m.unit,r.milli_per_unit FROM product_materials r JOIN products p ON p.id=r.product_id JOIN materials m ON m.id=r.material_id ORDER BY p.name,m.name');
+        if ($isAdmin):
+            $recipeFailed = posted_action('recipe');
+            $editRecipeProduct = !$recipeFailed && isset($_GET['recipe_product']) ? whole($_GET['recipe_product']) : 0;
+            $editRecipeMaterial = !$recipeFailed && isset($_GET['recipe_material']) ? whole($_GET['recipe_material']) : 0;
+            $editingRecipe = $editRecipeProduct && $editRecipeMaterial
+                ? $db->one('SELECT product_id,material_id,milli_per_unit FROM product_materials WHERE product_id=? AND material_id=?',[$editRecipeProduct,$editRecipeMaterial])
+                : null;
+            $recipeProductValue = $recipeFailed ? posted_value('product') : ($editingRecipe['product_id'] ?? null);
+            $recipeMaterialValue = $recipeFailed ? posted_value('material') : ($editingRecipe['material_id'] ?? null);
+            $recipeAmountValue = $recipeFailed ? posted_value('amount') : ($editingRecipe ? decimal((int) $editingRecipe['milli_per_unit'],3) : '');
+    ?><p class="muted">Set material consumption per product unit. Enter zero or remove a line to delete it.</p>
+    <form method="post" action="<?= url('materials') ?>" class="form-grid"><?= csrf() ?>
+    <label>Product<select name="product" required><?php options($db->rows('SELECT id,name FROM products ORDER BY name'),'name',$recipeProductValue); ?></select></label>
+    <label>Raw material<select name="material" required><?php options($catalogue->search('materials',''),'name',$recipeMaterialValue); ?></select></label>
+    <label>Amount per unit<input name="amount" value="<?= e($recipeAmountValue) ?>" required inputmode="decimal" pattern="[0-9]{1,6}([.][0-9]{1,3})?"></label>
+    <div class="form-actions"><button name="action" value="recipe">Save recipe</button><?php if ($editingRecipe): ?><a class="button secondary" href="<?= url('materials') ?>#recipes">Cancel edit</a><?php endif ?></div></form><?php endif ?>
+    <?php table([...['Product','Material','Amount per unit'],...($isAdmin ? ['Actions'] : [])],array_map(function ($row) use ($isAdmin) {
+        $cells = [e($row['product']),e($row['material']),e(decimal((int) $row['milli_per_unit'],3).' '.$row['unit'])];
+        if ($isAdmin) {
+            $cells[] = '<div class="row-actions"><a href="'.url('materials',['recipe_product'=>$row['product_id'],'recipe_material'=>$row['material_id']]).'#recipes">Edit</a>'.
+                '<form method="post" action="'.url('materials').'" data-confirm="Remove this recipe line?">'.csrf().
+                '<input type="hidden" name="product" value="'.e($row['product_id']).'"><input type="hidden" name="material" value="'.e($row['material_id']).'"><input type="hidden" name="amount" value="0">'.
+                '<button class="link danger" name="action" value="recipe">Remove</button></form></div>';
+        }
+        return $cells;
+    },$recipeRows)); ?>
     </section><?php endif ?>
 <?php elseif ($page === 'inventory'):
     page_title('Inventory','Review physical stock, reservations, and available quantities.');
     $products = $db->rows('SELECT * FROM products ORDER BY name'); ?>
-    <?php if ($isAdmin): ?><section class="panel"><h2>Stock adjustment</h2><p class="muted">Use a negative quantity to remove available units.</p>
-    <form method="post" class="form-grid"><?= csrf() ?><label>Product<select name="product" required><?php options($products); ?></select></label>
-    <label>Quantity change<input name="delta" type="number" required min="-1000000" max="1000000"></label>
+    <?php if ($isAdmin): $stockFailed = posted_action('stock'); ?><section class="panel"><h2>Stock adjustment</h2><p class="muted">Use a negative quantity to remove available units.</p>
+    <form method="post" class="form-grid"><?= csrf() ?><label>Product<select name="product" required><?php options($products,'name',$stockFailed ? posted_value('product') : null); ?></select></label>
+    <label>Quantity change<input name="delta" type="number" value="<?= e($stockFailed ? posted_value('delta') : '') ?>" required min="-1000000" max="1000000"></label>
     <div class="form-actions"><button name="action" value="stock">Apply adjustment</button></div></form></section><?php endif ?>
     <section class="panel" data-filter><div class="panel-heading"><h2>Stock levels</h2><label class="search">Search products<input type="search" data-search></label></div>
     <p class="muted">Available stock is physical stock minus existing reservations.</p>
@@ -247,14 +284,35 @@ if ($page === 'login'): ?>
     $customers = $db->rows('SELECT id,name FROM customers ORDER BY name');
     if (!$products || !$customers): ?><section class="panel"><h2>Order setup required</h2><p>Add a customer and at least one product before creating an order.</p>
     <div class="actions"><a href="<?= url('customers') ?>">Customers</a><a href="<?= url('products') ?>">Products</a></div></section>
-    <?php else: ?>
+    <?php else:
+        $orderFailed = posted_action('order');
+        $postedCustomer = $orderFailed ? posted_value('customer') : null;
+        $postedDelivery = $orderFailed ? posted_value('delivery_date') : '';
+        $postedLines = [];
+        if ($orderFailed && is_array($_POST['products'] ?? null) && is_array($_POST['quantities'] ?? null)) {
+            foreach (array_slice($_POST['products'],0,50,true) as $index => $productId) {
+                $postedLines[] = [
+                    is_string($productId) ? $productId : '',
+                    is_string($_POST['quantities'][$index] ?? null) ? $_POST['quantities'][$index] : '1',
+                ];
+            }
+        }
+    ?>
     <form method="post" id="order-form" class="order-composer"><?= csrf() ?>
     <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(16))) ?>">
     <section class="panel order-fields"><h2>Customer and delivery</h2>
-    <div class="form-grid"><label>Customer (required)<select name="customer" required><?php options($customers); ?></select></label>
-    <label>Delivery date (optional)<input name="delivery_date" type="date" min="1000-01-01" max="9999-12-31"></label></div>
+    <div class="form-grid"><label>Customer (required)<select name="customer" required><?php options($customers,'name',$postedCustomer); ?></select></label>
+    <label>Delivery date (optional)<input name="delivery_date" type="date" min="1000-01-01" max="9999-12-31" value="<?= e($postedDelivery) ?>"></label></div>
     <div class="panel-heading"><h2>Order lines</h2><button type="button" class="secondary" id="add-line"><?= ui_icon('plus') ?> Add product</button></div>
-    <div id="order-lines"><?php order_line($products); ?></div>
+    <div id="order-lines"><?php
+        if ($postedLines) {
+            foreach ($postedLines as [$selectedProduct, $enteredQty]) {
+                order_line($products, $selectedProduct, $enteredQty);
+            }
+        } else {
+            order_line($products);
+        }
+    ?></div>
     <template id="order-line"><?php order_line($products); ?></template>
     </section>
     <aside class="panel order-totals"><h2>Order summary</h2>
@@ -267,7 +325,7 @@ if ($page === 'login'): ?>
     <button name="action" value="order">Create order</button></aside></form>
     <?php endif ?>
 <?php elseif ($page === 'order'):
-    $id = whole($_GET['id'] ?? null);
+    $id = whole($_GET['id'] ?? (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? ($_POST['order'] ?? null) : null));
     $order = $db->one('SELECT o.*,c.name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=?',[$id]);
     $items=$db->rows('SELECT * FROM order_items WHERE order_id=? ORDER BY id',[$id]);
     $tasks=$db->rows('SELECT t.*,i.product_name FROM production_tasks t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=? ORDER BY t.id',[$id]);
@@ -290,9 +348,11 @@ if ($page === 'login'): ?>
     <section class="panel"><h2>Production and materials</h2>
     <?php if (!$tasks): ?><p class="muted">No production tasks for this order.</p><?php endif ?>
     <?php foreach ($tasks as $task): ?><article class="task"><div><h3><?= e($task['product_name']) ?></h3><?= badge($task['status']) ?> <?= progress_markup($task) ?></div>
-        <?php if (in_array($task['status'],['pending','in_progress'],true)): ?>
+        <?php if (in_array($task['status'],['pending','in_progress'],true)):
+            $postedUnits = posted_action('produce') && posted_value('task') === (string) $task['id'] ? posted_value('units') : '';
+        ?>
         <form method="post" class="inline-form"><?= csrf() ?><input type="hidden" name="order" value="<?= e($id) ?>"><input type="hidden" name="task" value="<?= e($task['id']) ?>">
-        <label>Units completed<input name="units" type="number" min="1" max="<?= e($task['required_qty']-$task['completed_qty']) ?>" required></label>
+        <label>Units completed<input name="units" type="number" value="<?= e($postedUnits) ?>" min="1" max="<?= e($task['required_qty']-$task['completed_qty']) ?>" required></label>
         <button name="action" value="produce">Record output</button></form><?php endif ?>
     </article><?php endforeach ?>
     <h3>Estimated materials for remaining production</h3>
@@ -310,10 +370,11 @@ if ($page === 'login'): ?>
     <p>Academic demonstration document only. This is not a GST-compliant invoice.</p></article>
 <?php elseif ($page === 'settings'):
     page_title('Settings','Update the business details used on future invoices.');
-    $settings=$db->one('SELECT * FROM settings WHERE id=1'); ?>
+    $settings=$db->one('SELECT * FROM settings WHERE id=1');
+    $settingsFailed = posted_action('settings'); ?>
     <section class="panel"><form method="post" class="form-grid"><?= csrf() ?>
-    <label>Business name<input name="business_name" value="<?= e($settings['business_name']) ?>" required maxlength="140"></label>
-    <label>Business address<input name="business_address" value="<?= e($settings['business_address']) ?>" required maxlength="255"></label>
+    <label>Business name<input name="business_name" value="<?= e($settingsFailed ? posted_value('business_name') : $settings['business_name']) ?>" required maxlength="140"></label>
+    <label>Business address<input name="business_address" value="<?= e($settingsFailed ? posted_value('business_address') : $settings['business_address']) ?>" required maxlength="255"></label>
     <div class="form-actions"><button name="action" value="settings">Save settings</button></div></form></section>
 <?php elseif ($page === 'audit'):
     page_title('Audit log','Review recent activity by user and action.'); ?>
@@ -340,11 +401,11 @@ function stock_mix(array $product): string
         '" style="--allocation:'.e((string) round(100*$available/$physical,2)).'%"><span></span></span>';
 }
 
-function order_line(array $products): void
+function order_line(array $products, string $selectedProduct = '', string $quantity = '1'): void
 {
     ?><div class="order-line"><label>Product<select name="products[]" required><option value="">Select...</option>
-    <?php foreach ($products as $product): ?><option value="<?= e($product['id']) ?>" data-price="<?= e($product['price_cents']) ?>" data-stock="<?= e($product['physical']-$product['reserved']) ?>" data-physical="<?= e($product['physical']) ?>" data-reserved="<?= e($product['reserved']) ?>"><?= e($product['name'].' ('.$product['sku'].')') ?></option><?php endforeach ?>
-    </select></label><label>Quantity<input name="quantities[]" type="number" value="1" min="1" max="1000000" required></label>
+    <?php foreach ($products as $product): ?><option value="<?= e($product['id']) ?>" data-price="<?= e($product['price_cents']) ?>" data-stock="<?= e($product['physical']-$product['reserved']) ?>" data-physical="<?= e($product['physical']) ?>" data-reserved="<?= e($product['reserved']) ?>" <?= (string) $product['id'] === $selectedProduct ? 'selected' : '' ?>><?= e($product['name'].' ('.$product['sku'].')') ?></option><?php endforeach ?>
+    </select></label><label>Quantity<input name="quantities[]" type="number" value="<?= e($quantity) ?>" min="1" max="1000000" required></label>
     <output class="line-preview" aria-live="polite"><span class="line-feedback"></span><span hidden class="line-breakdown">
         <span><strong data-preview="price"></strong> per unit</span>
         <span>Requested <strong data-preview="requested"></strong></span>

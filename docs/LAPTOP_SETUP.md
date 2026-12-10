@@ -5,7 +5,7 @@ OrderForge runs locally with XAMPP. The private GitHub repository contains the s
 ## 1. Install the prerequisites
 
 - Windows with Windows PowerShell 5.1 or newer and an account that can approve a hosts-file edit.
-- Git for Windows and authorized access to `webkhandevloper-06/OrderForge.0`.
+- Git for Windows and authorized access to `webkhandevloper-06/OrderForge`.
 - XAMPP with 64-bit PHP 8.1 or newer, Apache 2.4 and MariaDB. The verified versions are PHP 8.5.13, Apache 2.4.71 and MariaDB 10.11.19. PHP needs PDO MySQL, mbstring, XMLWriter and SimpleXML.
 - A recent Chrome or Edge browser. Hardware-accelerated WebGL is optional. Internet access is needed to install the software and clone, then the application can run offline.
 
@@ -14,7 +14,7 @@ In a normal PowerShell window, clone outside `htdocs`. Sign in using Git Credent
 ```powershell
 New-Item -ItemType Directory -Force C:\dev | Out-Null
 Set-Location C:\dev
-git clone https://github.com/webkhandevloper-06/OrderForge.0.git OrderForge
+git clone https://github.com/webkhandevloper-06/OrderForge.git OrderForge
 Set-Location C:\dev\OrderForge
 powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\setup-laptop.ps1 -CheckOnly
 ```
