@@ -19,6 +19,34 @@ final class Database
         return self::fromConfig(self::envConfig());
     }
 
+    private static function logDiagnostic(string $stage, ?PDOException $exception = null, array $secrets = [], ?string $sslCaPath = null): void
+    {
+        $vars = ['ORDERFORGE_DB_HOST','ORDERFORGE_DB_PORT','ORDERFORGE_DB_NAME','ORDERFORGE_DB_USER','ORDERFORGE_DB_PASSWORD','ORDERFORGE_DB_SSL_CA'];
+        $presence = [];
+        foreach ($vars as $var) {
+            $val = getenv($var);
+            $presence[] = $var . '=' . ($val !== false && $val !== '' ? 'present' : 'missing');
+        }
+        $sslCa = trim((string) ($sslCaPath ?? (getenv('ORDERFORGE_DB_SSL_CA') ?: '')));
+        $sslStatus = $sslCa === '' ? 'unset' : (!str_contains($sslCa, "\0") && is_file($sslCa) && is_readable($sslCa) ? 'readable' : 'unreadable');
+        $parts = ['OrderForge DB diagnostic', "stage=$stage", implode(' ', $presence), "ssl_ca=$sslStatus"];
+        if ($exception !== null) {
+            $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+            $driverCode = (string) ($exception->errorInfo[1] ?? '');
+            $message = (string) preg_replace('/[\r\n\t\x00-\x1F\x7F]+/', ' ', $exception->getMessage());
+            foreach ($secrets as $secret) {
+                if (is_string($secret) && $secret !== '') {
+                    $message = str_replace($secret, '[REDACTED]', $message);
+                }
+            }
+            $message = (string) preg_replace("/'[^']*'@'[^']*'/", "'[USER]'@'[HOST]'", $message);
+            $parts[] = 'sqlstate=' . $sqlState;
+            $parts[] = 'driver_code=' . ($driverCode !== '' ? $driverCode : 'none');
+            $parts[] = 'message=' . substr($message, 0, 220);
+        }
+        error_log(implode(' | ', $parts));
+    }
+
     public static function envConfig(): array
     {
         $read = static fn (string $name): ?string => ($value = getenv($name)) === false ? null : $value;
@@ -30,13 +58,16 @@ final class Database
         $sslCa = trim((string) ($read('ORDERFORGE_DB_SSL_CA') ?? ''));
 
         if ($host === '' && $database === '' && $username === '' && ($password === null || $password === '')) {
+            self::logDiagnostic('env_missing');
             throw new RuntimeException('Database configuration is missing.');
         }
         if ($host === '' || $database === '' || $username === '' || $password === null || $password === '') {
+            self::logDiagnostic('env_incomplete');
             throw new RuntimeException('Database configuration is invalid.');
         }
         $port = $portRaw === '' ? 3306 : filter_var($portRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
         if ($port === false) {
+            self::logDiagnostic('env_invalid_port');
             throw new RuntimeException('Database configuration is invalid.');
         }
         $config = [
@@ -62,6 +93,7 @@ final class Database
         $sslCa = $config['ssl_ca'] ?? null;
         if (is_string($sslCa) && $sslCa !== '') {
             if (str_contains($sslCa, "\0") || !is_file($sslCa) || !is_readable($sslCa)) {
+                self::logDiagnostic('ssl_ca_invalid', null, [], $sslCa);
                 throw new RuntimeException('Database configuration is invalid.');
             }
             $sslCaAttr = defined('Pdo\Mysql::ATTR_SSL_CA') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
@@ -82,6 +114,7 @@ final class Database
             !is_string($username) || $username === '' || str_contains($username, "\0") ||
             !is_string($password) || str_contains($password, "\0") ||
             $port === false) {
+            self::logDiagnostic('config_invalid');
             throw new RuntimeException('Database configuration is invalid.');
         }
         $options = self::pdoOptions($config);
@@ -92,7 +125,9 @@ final class Database
                 $password,
                 $options
             );
-        } catch (PDOException) {
+        } catch (PDOException $exception) {
+            $sslCa = is_string($config['ssl_ca'] ?? null) ? $config['ssl_ca'] : null;
+            self::logDiagnostic('pdo_connect', $exception, [$password, $username, $host, $database], $sslCa);
             throw new RuntimeException('Database connection failed.');
         }
     }
