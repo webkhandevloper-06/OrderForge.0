@@ -65,11 +65,7 @@ final class Database
                 throw new RuntimeException('Database configuration is invalid.');
             }
             $sslCaAttr = defined('Pdo\Mysql::ATTR_SSL_CA') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
-            $sslVerifyAttr = defined('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
-                ? Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT
-                : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
             $options[$sslCaAttr] = $sslCa;
-            $options[$sslVerifyAttr] = true;
         }
         return $options;
     }

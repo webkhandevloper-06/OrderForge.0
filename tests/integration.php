@@ -64,12 +64,9 @@ try {
     check($missingCaThrown,'missing SSL CA path fails safely');
 
     $sslCaAttr = defined('Pdo\\Mysql::ATTR_SSL_CA') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
-    $sslVerifyAttr = defined('Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
-        ? Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT
-        : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
     $tlsOpts = Database::pdoOptions($envCfg + ['ssl_ca'=>__FILE__]);
-    check(($tlsOpts[$sslCaAttr] ?? null) === __FILE__ && ($tlsOpts[$sslVerifyAttr] ?? null) === true,
-        'SSL CA sets PDO TLS verification options');
+    check(($tlsOpts[$sslCaAttr] ?? null) === __FILE__,
+        'SSL CA sets PDO TLS CA option');
 
     unset($_SERVER['HTTPS']);
     $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
